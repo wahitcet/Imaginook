@@ -25,7 +25,16 @@
       "expo-status-bar",
       "expo-sqlite",
       "expo-localization",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Imaginook uses the microphone so children can tell their stories in their own voice. Recordings stay on this device.",
+          "recordAudioAndroid": true,
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
+        }
+      ]
     ],
     "scheme": "imaginook",
     "platforms": [
