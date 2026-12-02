@@ -9,12 +9,12 @@ import type { TranslationKey } from '@/i18n';
 import { useAppStore } from '@/store/AppStore';
 import { colors, radius, shadow, fonts } from '@/theme';
 
-type Section = { key: TranslationKey; emoji: string; color: string; href?: '/lab' | '/stories' };
+type Section = { key: TranslationKey; emoji: string; color: string; href?: '/lab' | '/stories' | '/songs' };
 
 const SECTIONS: Section[] = [
   { key: 'section.lab', emoji: '🧪', color: colors.mint, href: '/lab' },
   { key: 'section.story', emoji: '📖', color: colors.sky, href: '/stories' },
-  { key: 'section.sound', emoji: '🎵', color: colors.coral },
+  { key: 'section.sound', emoji: '🎵', color: colors.coral, href: '/songs' },
   { key: 'section.quest', emoji: '⭐', color: colors.sun },
 ];
 

@@ -11,6 +11,7 @@ import { useStoryStore } from '@/store/StoryStore';
 import { deleteAudioFile } from '@/stories/files';
 import { PageCanvas, type Brush } from '@/stories/PageCanvas';
 import { Recorder } from '@/stories/Recorder';
+import { SongPicker } from '@/stories/SongPicker';
 import {
   BRUSH_SIZES,
   CANVAS_H,
@@ -323,6 +324,8 @@ export default function StoryEditor() {
               />
               <Text style={s.trayTitle}>{t('editor.orVoice')}</Text>
               <Recorder key={page.id} uri={page.audio} onChange={(audio) => changePage((p) => ({ ...p, audio }), false)} />
+              <Text style={s.trayTitle}>🎵 {t('editor.addSong')}</Text>
+              <SongPicker value={page.song ?? null} onChange={(song) => changePage((p) => ({ ...p, song }), false)} />
             </>
           )}
         </ScrollView>

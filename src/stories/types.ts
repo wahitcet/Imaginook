@@ -29,6 +29,8 @@ export type StoryPage = {
   text: string;
   /** file:// uri of the child's voice recording for this page */
   audio: string | null;
+  /** A song from the Sound Painter that plays softly behind this page. */
+  song?: string | null;
 };
 
 export const PLACES = [

@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
 import { AppStoreProvider } from '@/store/AppStore';
+import { SongStoreProvider } from '@/store/SongStore';
 import { StoryStoreProvider } from '@/store/StoryStore';
 import { colors } from '@/theme';
 
@@ -15,8 +16,10 @@ export default function RootLayout() {
   return (
     <AppStoreProvider>
       <StoryStoreProvider>
-        <StatusBar style="dark" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right' }} />
+        <SongStoreProvider>
+          <StatusBar style="dark" />
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right' }} />
+        </SongStoreProvider>
       </StoryStoreProvider>
     </AppStoreProvider>
   );

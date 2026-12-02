@@ -6,7 +6,9 @@ import { Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimen
 import { BigButton, Bobbing, Screen } from '@/components/ui';
 import { tint } from '@/creatures/color';
 import { CreatureView } from '@/creatures/CreatureView';
+import { songUri, tunePlayer } from '@/music/sounds';
 import { useAppStore } from '@/store/AppStore';
+import { useSongStore } from '@/store/SongStore';
 import { useStoryStore } from '@/store/StoryStore';
 import { PageCanvas } from '@/stories/PageCanvas';
 import { colors, fonts, radius, shadow } from '@/theme';
@@ -16,6 +18,7 @@ export default function StoryReader() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t } = useAppStore();
   const { stories } = useStoryStore();
+  const { songs } = useSongStore();
   const { width: screenWidth } = useWindowDimensions();
   const story = stories.find((s) => s.id === id);
   const [index, setIndex] = useState(-1);
@@ -29,6 +32,27 @@ export default function StoryReader() {
   useEffect(() => {
     if (page?.audio) player.play();
   }, [player, page?.audio]);
+
+  // The page's song plays softly behind it, on repeat.
+  const song = page?.song ? songs.find((s) => s.id === page.song) : undefined;
+  const songPlayer = useAudioPlayer(null);
+  const songSource = song ? songUri(song) : null;
+  useEffect(() => {
+    if (!songSource) {
+      songPlayer.pause();
+      return;
+    }
+    songPlayer.replace(songSource);
+    tunePlayer(songPlayer, { loop: true });
+    songPlayer.play();
+    return () => songPlayer.pause();
+  }, [songPlayer, songSource]);
+
+  // Turn the music down while the child's voice is speaking, so every word is heard.
+  // Runs after the source changes too, because a new source starts at full volume.
+  useEffect(() => {
+    tunePlayer(songPlayer, { volume: status.playing ? 0.18 : 0.55 });
+  }, [songPlayer, songSource, status.playing]);
 
   if (!story) return <Redirect href="/stories" />;
 
