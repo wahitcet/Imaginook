@@ -9,7 +9,17 @@ import { DEFAULT_LOOK } from '@/creatures/types';
 import { MusicCanvas } from '@/music/MusicCanvas';
 import { playNote, releaseNotePlayers, songUri, warmUpInstrument } from '@/music/sounds';
 import { stepSeconds } from '@/music/synth';
-import { COLS, INSTRUMENTS, MAX_SONG_STROKES, TEMPOS, type InstrumentId, type MusicStroke, type TempoId } from '@/music/types';
+import {
+  COLS,
+  FUNNY_INSTRUMENTS,
+  INSTRUMENTS,
+  MAX_SONG_STROKES,
+  TEMPOS,
+  instrumentRewardId,
+  type InstrumentId,
+  type MusicStroke,
+  type TempoId,
+} from '@/music/types';
 import { useAppStore } from '@/store/AppStore';
 import { useSongStore } from '@/store/SongStore';
 import { colors, fonts, radius, shadow } from '@/theme';
@@ -18,7 +28,7 @@ const MAX_UNDO = 40;
 
 export default function SoundPainter() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t, friend } = useAppStore();
+  const { t, friend, isOpen } = useAppStore();
   const { songs, updateSong, deleteSong } = useSongStore();
   const { width: screenWidth } = useWindowDimensions();
   const song = songs.find((s) => s.id === id);
@@ -226,7 +236,7 @@ export default function SoundPainter() {
         </View>
 
         <View style={s.instruments}>
-          {INSTRUMENTS.map((inst) => {
+          {[...INSTRUMENTS, ...FUNNY_INSTRUMENTS.filter((i) => isOpen(instrumentRewardId(i.id)))].map((inst) => {
             const selected = !erase && instrument === inst.id;
             return (
               <Pressable
@@ -246,6 +256,14 @@ export default function SoundPainter() {
             );
           })}
         </View>
+
+        {FUNNY_INSTRUMENTS.some((i) => !isOpen(instrumentRewardId(i.id))) && (
+          <Pressable onPress={() => router.push('/treasure')} style={({ pressed }) => [s.funny, pressed && s.pressed]} accessibilityRole="button">
+            <Text style={s.funnyText}>
+              🎁 {t('song.funny')}: {FUNNY_INSTRUMENTS.map((i) => i.emoji).join(' ')} →
+            </Text>
+          </Pressable>
+        )}
 
         <View style={s.tools}>
           <Pressable onPress={() => setErase(!erase)} style={({ pressed }) => [s.tool, erase && s.toolActive, pressed && s.pressed]} accessibilityRole="button">
@@ -315,6 +333,8 @@ const s = StyleSheet.create({
   instrumentEmoji: { fontSize: 30 },
   instrumentName: { fontSize: 15, fontFamily: fonts.bold, color: '#FFFFFF' },
   tools: { flexDirection: 'row', gap: 10 },
+  funny: { alignSelf: 'stretch', backgroundColor: colors.sun, borderRadius: radius.md, paddingVertical: 10, paddingHorizontal: 14, alignItems: 'center' },
+  funnyText: { fontSize: 15, fontFamily: fonts.bold, color: colors.ink },
   tool: { flex: 1, paddingVertical: 12, borderRadius: radius.md, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.line, alignItems: 'center' },
   toolActive: { borderColor: colors.primary, backgroundColor: '#EFE8FF' },
   toolDisabled: { opacity: 0.4 },

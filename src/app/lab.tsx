@@ -30,6 +30,11 @@ import {
   SIZABLE,
   TRAIT_EMOJI,
   WINGS,
+  SHINES,
+  SHINE_BASE,
+  SHINE_STOPS,
+  isPremiumPart,
+  partRewardId,
   newId,
   randomLook,
   randomName,
@@ -40,6 +45,7 @@ import {
   type SizablePart,
 } from '@/creatures/types';
 import type { TranslationKey } from '@/i18n';
+import { COSTS, shineRewardId } from '@/rewards/catalog';
 import { useAppStore } from '@/store/AppStore';
 import { colors, radius, shadow, fonts } from '@/theme';
 
@@ -76,7 +82,9 @@ const MAX_UNDO = 30;
 
 export default function Lab() {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const { t, creatures, saveCreature } = useAppStore();
+  const { t, creatures, saveCreature, isOpen } = useAppStore();
+  // A locked treasure the child tapped: explain how to open it.
+  const [lockedCost, setLockedCost] = useState<number | null>(null);
   const { width } = useWindowDimensions();
   const existing = creatures.find((c) => c.id === id);
 
@@ -190,7 +198,7 @@ export default function Lab() {
           <Text style={s.roundEmoji}>↩️</Text>
         </Pressable>
         <Pressable
-          onPress={() => setLook(randomLook())}
+          onPress={() => setLook(randomLook(isOpen))}
           style={({ pressed }) => [s.roundButton, s.dice, pressed && s.dicePressed]}
           accessibilityRole="button"
           accessibilityLabel={t('lab.shuffle')}
@@ -203,8 +211,8 @@ export default function Lab() {
         {BODY_COLORS.map((c) => (
           <Pressable
             key={c}
-            onPress={() => setLook({ ...look, color: c })}
-            style={[s.stripSwatch, { backgroundColor: c }, c === look.color && s.stripSwatchSelected]}
+            onPress={() => setLook({ ...look, color: c, shine: null })}
+            style={[s.stripSwatch, { backgroundColor: c }, c === look.color && !look.shine && s.stripSwatchSelected]}
             accessibilityRole="button"
           />
         ))}
@@ -251,7 +259,25 @@ export default function Lab() {
         {group === 'color' ? (
           <View style={s.colorArea}>
             <Text style={s.label}>{t('lab.colorBody')}</Text>
-            <Swatches options={BODY_COLORS} value={look.color} onChange={(color) => setLook({ ...look, color })} />
+            <Swatches options={BODY_COLORS} value={look.shine ? '' : look.color} onChange={(color) => setLook({ ...look, color, shine: null })} />
+            <Text style={s.label}>{t('lab.shines')}</Text>
+            <View style={s.swatches}>
+              {SHINES.map((shine) => {
+                const open = isOpen(shineRewardId(shine));
+                const stops = SHINE_STOPS[shine];
+                return (
+                  <Pressable
+                    key={shine}
+                    onPress={() => (open ? setLook({ ...look, shine, color: SHINE_BASE[shine] }) : setLockedCost(COSTS.shine))}
+                    style={[s.swatch, s.shineSwatch, { backgroundColor: stops[1], borderColor: stops[0] }, look.shine === shine && s.swatchSelected]}
+                    accessibilityRole="button"
+                  >
+                    <View style={[s.shineHalf, { backgroundColor: stops[stops.length - 2] }]} />
+                    <Text style={s.shineMark}>{open ? '✨' : '🔒'}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
             <Text style={s.label}>{t('lab.colorAccent')}</Text>
             <Swatches options={ACCENT_COLORS} value={look.accent} onChange={(accent) => setLook({ ...look, accent })} />
             <Text style={s.label}>{t('lab.colorEye')}</Text>
@@ -264,19 +290,37 @@ export default function Lab() {
             {partInfo.options.map((option) => {
               const candidate = { ...look, [part]: option } as CreatureLook;
               const selected = look[part] === option;
+              const locked = isPremiumPart(part, option) && !isOpen(partRewardId(part, option));
               return (
                 <Pressable
                   key={option}
-                  onPress={() => setLook(candidate)}
-                  style={({ pressed }) => [s.option, selected && s.optionSelected, pressed && s.optionPressed]}
+                  onPress={() => (locked ? setLockedCost(COSTS.part) : setLook(candidate))}
+                  style={({ pressed }) => [s.option, selected && s.optionSelected, locked && s.optionLocked, pressed && s.optionPressed]}
                 >
-                  <CreatureView look={candidate} size={partInfo.face ? thumbSize * 0.8 : thumbSize} focus={partInfo.face ? 'face' : 'full'} />
+                  <View style={locked && s.lockedArt}>
+                    <CreatureView look={candidate} size={partInfo.face ? thumbSize * 0.8 : thumbSize} focus={partInfo.face ? 'face' : 'full'} />
+                  </View>
+                  {locked && <Text style={s.lockBadge}>🔒</Text>}
                 </Pressable>
               );
             })}
           </View>
         )}
       </ScrollView>
+
+      {lockedCost !== null && (
+        <View style={s.lockNotice}>
+          <Text style={s.lockNoticeText}>🎁 {t('treasure.locked', { count: String(lockedCost) })}</Text>
+          <View style={s.lockNoticeRow}>
+            <Pressable onPress={() => router.push('/treasure')} style={s.lockNoticeButton} accessibilityRole="button">
+              <Text style={s.lockNoticeButtonText}>{t('treasure.go')} →</Text>
+            </Pressable>
+            <Pressable onPress={() => setLockedCost(null)} style={s.lockNoticeButton} accessibilityRole="button" accessibilityLabel={t('common.cancel')}>
+              <Text style={s.lockNoticeButtonText}>✕</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
 
       <View style={s.footer}>
         <BigButton label={t('lab.next')} emoji="➡️" onPress={() => setStep('identity')} />
@@ -473,6 +517,17 @@ const s = StyleSheet.create({
   },
   optionSelected: { borderColor: colors.primary, backgroundColor: '#F1ECFF' },
   optionPressed: { transform: [{ scale: 0.95 }] },
+  optionLocked: { backgroundColor: '#FFF6DA' },
+  lockedArt: { opacity: 0.45 },
+  lockBadge: { position: 'absolute', top: 4, right: 6, fontSize: 20 },
+  lockNotice: { marginHorizontal: 16, marginTop: 8, backgroundColor: colors.sun, borderRadius: radius.md, padding: 12, gap: 8, ...shadow },
+  lockNoticeText: { fontSize: 16, fontFamily: fonts.bold, color: colors.ink },
+  lockNoticeRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  lockNoticeButton: { backgroundColor: colors.card, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
+  lockNoticeButtonText: { fontSize: 15, fontFamily: fonts.bold, color: colors.ink },
+  shineSwatch: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  shineHalf: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '50%', transform: [{ skewY: '-20deg' }] },
+  shineMark: { fontSize: 18 },
 
   colorArea: { gap: 10 },
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 12 },

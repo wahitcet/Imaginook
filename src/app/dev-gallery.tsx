@@ -16,6 +16,8 @@ import {
   PATTERNS,
   TAILS,
   TOPS,
+  PREMIUM_PARTS,
+  SHINES,
   WINGS,
   type CreatureLook,
 } from '@/creatures/types';
@@ -48,6 +50,23 @@ export default function DevGallery() {
 
   return (
     <ScrollView contentContainerStyle={s.page}>
+      <View style={s.section}>
+        <Text style={s.title}>premium</Text>
+        <View style={s.row}>
+          {PREMIUM_PARTS.map(([key, option]) => (
+            <View key={key + option} style={s.cell}>
+              <CreatureView look={{ ...BASE, [key]: option } as CreatureLook} size={200} />
+              <Text style={s.label}>{key}:{option}</Text>
+            </View>
+          ))}
+          {SHINES.map((shine) => (
+            <View key={shine} style={s.cell}>
+              <CreatureView look={{ ...BASE, arms: 'stubby', tail: 'dragon', shine }} size={200} />
+              <Text style={s.label}>shine:{shine}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
       {SECTIONS.map((section) => (
         <View key={section.key} style={s.section}>
           <Text style={s.title}>{section.key}</Text>

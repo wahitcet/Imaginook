@@ -89,6 +89,57 @@ function render(instrument: InstrumentId, row: number): Float32Array {
     }
     case 'drum':
       return drum(row);
+    case 'cat': {
+      // "Meow": the pitch rises and falls while the sound opens and closes.
+      const len = 0.45;
+      const out = make(len);
+      let phase = 0;
+      for (let i = 0; i < out.length; i++) {
+        const t = i / SAMPLE_RATE;
+        const shape = Math.sin((Math.PI * t) / len);
+        phase += (TAU * f * (0.85 + 0.35 * shape)) / SAMPLE_RATE;
+        const env = Math.pow(Math.max(0, shape), 0.7);
+        out[i] = env * (Math.sin(phase) * 0.5 + Math.sin(2 * phase) * 0.28 * shape + Math.sin(3 * phase) * 0.14 * shape);
+      }
+      return out;
+    }
+    case 'frog': {
+      // "Ribbit": two short, buzzy croaks.
+      const out = make(0.34);
+      const ff = f / 2;
+      for (let i = 0; i < out.length; i++) {
+        const t = i / SAMPLE_RATE;
+        const local = t < 0.14 ? t : t - 0.18;
+        if (local < 0 || local > 0.14) continue;
+        const env = Math.sin((Math.PI * local) / 0.14);
+        const buzz = 0.5 + 0.5 * Math.sign(Math.sin(TAU * 28 * t));
+        out[i] = env * buzz * Math.tanh(3 * Math.sin(TAU * ff * t)) * 0.45;
+      }
+      return out;
+    }
+    case 'boing': {
+      // A spring: the pitch springs up and wobbles.
+      const out = make(0.6);
+      let phase = 0;
+      for (let i = 0; i < out.length; i++) {
+        const t = i / SAMPLE_RATE;
+        const freq = f * (0.55 + 0.7 * (1 - Math.exp(-t * 7))) * (1 + 0.12 * Math.sin(TAU * 13 * t) * Math.exp(-t * 3));
+        phase += (TAU * freq) / SAMPLE_RATE;
+        out[i] = attack(t) * Math.exp(-t * 3.5) * (Math.sin(phase) * 0.6 + Math.sin(2 * phase) * 0.12);
+      }
+      return out;
+    }
+    case 'laser': {
+      // "Pew!": a fast falling zap.
+      const out = make(0.26);
+      let phase = 0;
+      for (let i = 0; i < out.length; i++) {
+        const t = i / SAMPLE_RATE;
+        phase += (TAU * f * (0.5 + 2.5 * Math.exp(-t * 14))) / SAMPLE_RATE;
+        out[i] = attack(t, 0.002) * Math.exp(-t * 9) * Math.tanh(2.5 * Math.sin(phase)) * 0.4;
+      }
+      return out;
+    }
   }
 }
 

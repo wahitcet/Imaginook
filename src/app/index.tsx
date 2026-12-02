@@ -6,16 +6,17 @@ import { tint } from '@/creatures/color';
 import { CreatureView } from '@/creatures/CreatureView';
 import { DEFAULT_LOOK } from '@/creatures/types';
 import type { TranslationKey } from '@/i18n';
+import { dayKey } from '@/quests/quests';
 import { useAppStore } from '@/store/AppStore';
 import { colors, radius, shadow, fonts } from '@/theme';
 
-type Section = { key: TranslationKey; emoji: string; color: string; href?: '/lab' | '/stories' | '/songs' };
+type Section = { key: TranslationKey; emoji: string; color: string; href?: '/lab' | '/stories' | '/songs' | '/quests' };
 
 const SECTIONS: Section[] = [
   { key: 'section.lab', emoji: '🧪', color: colors.mint, href: '/lab' },
   { key: 'section.story', emoji: '📖', color: colors.sky, href: '/stories' },
   { key: 'section.sound', emoji: '🎵', color: colors.coral, href: '/songs' },
-  { key: 'section.quest', emoji: '⭐', color: colors.sun },
+  { key: 'section.quest', emoji: '⭐', color: colors.sun, href: '/quests' },
 ];
 
 const LOGO_COLORS = [colors.primary, colors.coral, colors.sun, colors.mint, colors.sky, colors.pink];
@@ -33,15 +34,16 @@ function Logo() {
 }
 
 export default function Home() {
-  const { t, friend, creatures, stars } = useAppStore();
+  const { t, friend, creatures, stars, quests } = useAppStore();
+  const questsDone = quests.day === dayKey() ? quests.done.length : 0;
 
   const topBar = (
     <View style={s.topBar}>
       <Logo />
       <View style={s.topRight}>
-        <View style={s.starPill}>
+        <Pressable onPress={() => router.push('/treasure')} style={({ pressed }) => [s.starPill, pressed && s.pressed]} accessibilityRole="button">
           <Text style={s.starText}>⭐ {stars}</Text>
-        </View>
+        </Pressable>
         <Pressable onPress={() => router.push('/settings')} style={s.gear} accessibilityRole="button" hitSlop={8}>
           <Text style={s.gearText}>⚙️</Text>
         </Pressable>
@@ -97,9 +99,21 @@ export default function Home() {
                 <Text style={s.tileEmoji}>{section.emoji}</Text>
                 <Text style={s.tileLabel}>{t(section.key)}</Text>
                 {!href && <Text style={s.soon}>{t('common.comingSoon')}</Text>}
+                {section.href === '/quests' && <Text style={s.questCount}>{questsDone}/3 ✅</Text>}
               </Pressable>
             );
           })}
+        </View>
+
+        <View style={s.smallRow}>
+          <Pressable onPress={() => router.push('/treasure')} style={({ pressed }) => [s.smallTile, pressed && s.pressed]} accessibilityRole="button">
+            <Text style={s.smallEmoji}>🎁</Text>
+            <Text style={s.smallLabel}>{t('home.treasure')}</Text>
+          </Pressable>
+          <Pressable onPress={() => router.push('/gallery')} style={({ pressed }) => [s.smallTile, pressed && s.pressed]} accessibilityRole="button">
+            <Text style={s.smallEmoji}>🖼️</Text>
+            <Text style={s.smallLabel}>{t('home.gallery')}</Text>
+          </Pressable>
         </View>
 
         <Text style={s.sectionTitle}>{t('home.myCreatures')}</Text>
@@ -178,6 +192,11 @@ const s = StyleSheet.create({
   tileSoon: { opacity: 0.55 },
   tileEmoji: { fontSize: 38, marginBottom: 6 },
   tileLabel: { fontSize: 18, fontFamily: fonts.bold, color: colors.ink },
+  questCount: { position: 'absolute', top: 14, right: 14, fontSize: 15, fontFamily: fonts.bold, color: colors.ink, backgroundColor: 'rgba(255,255,255,0.7)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, overflow: 'hidden' },
+  smallRow: { flexDirection: 'row', gap: 12, marginTop: 12 },
+  smallTile: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.card, borderRadius: radius.md, padding: 14, borderBottomWidth: 5, borderBottomColor: colors.line, ...shadow },
+  smallEmoji: { fontSize: 28 },
+  smallLabel: { fontSize: 17, fontFamily: fonts.bold, color: colors.ink },
   soon: { fontSize: 13, fontFamily: fonts.semibold, color: colors.ink, opacity: 0.8 },
   pressed: { transform: [{ scale: 0.96 }] },
 

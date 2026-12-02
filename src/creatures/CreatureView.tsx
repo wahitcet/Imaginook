@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import Svg, { Circle, ClipPath, Defs, Ellipse, G, Line, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, ClipPath, Defs, Ellipse, G, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 import type {
   AccessoryId,
@@ -17,6 +17,7 @@ import type {
   TopId,
   WingsId,
 } from './types';
+import { SHINE_STOPS } from './types';
 
 const INK = '#2B2D42';
 const STROKE = 4;
@@ -213,11 +214,26 @@ function Eyes({ id, y, iris }: { id: EyesId; y: number; iris: string }) {
           <Path d={starPath(122, y, 17)} />
         </G>
       );
+    case 'robot': {
+      const glow = iris === INK ? '#4CC9F0' : iris;
+      return (
+        <G>
+          <Rect x={56} y={y - 16} width={88} height={32} rx={16} fill={INK} />
+          <Rect x={62} y={y - 10} width={76} height={20} rx={10} fill="#1B1F33" />
+          <Circle cx={80} cy={y} r={8} fill={glow} />
+          <Circle cx={120} cy={y} r={8} fill={glow} />
+          <Circle cx={83} cy={y - 3} r={2.5} fill="#FFFFFF" />
+          <Circle cx={123} cy={y - 3} r={2.5} fill="#FFFFFF" />
+          <Line x1={66} y1={y + 6} x2={134} y2={y + 6} stroke="#FFFFFF" strokeOpacity={0.15} strokeWidth={2} />
+        </G>
+      );
+    }
   }
 }
 
 function browY(eyes: EyesId, eyeY: number): number {
   if (eyes === 'one') return eyeY - 32;
+  if (eyes === 'robot') return eyeY - 26;
   if (eyes === 'sparkle' || eyes === 'googly' || eyes === 'star') return eyeY - 27;
   if (eyes === 'three' || eyes === 'four') return eyeY - 25;
   return eyeY - 22;
@@ -515,6 +531,27 @@ function Top({ id, t, color, accent }: { id: TopId; t: number; color: string; ac
           <Circle cx={116} cy={t + 2} r={3} fill="#4CC9F0" />
         </G>
       );
+    case 'wizard':
+      return (
+        <G stroke={INK} strokeWidth={3} strokeLinejoin="round">
+          <Path
+            d={`M74 ${t + 8} Q90 ${t - 18} 100 ${t - 50} Q116 ${t - 60} 130 ${t - 46} Q114 ${t - 46} 110 ${t - 34} Q116 ${t - 12} 126 ${t + 8} Z`}
+            fill="#5B3DB5"
+          />
+          <Ellipse cx={100} cy={t + 10} rx={42} ry={9} fill="#5B3DB5" />
+          <Path d={starPath(97, t - 12, 8)} fill="#FFE066" strokeWidth={0} />
+          <Circle cx={108} cy={t - 30} r={3} fill="#FFE066" strokeWidth={0} />
+          <Circle cx={88} cy={t - 2} r={2.5} fill="#FFE066" strokeWidth={0} />
+        </G>
+      );
+    case 'halo':
+      return (
+        <G fill="none">
+          <Ellipse cx={100} cy={t - 26} rx={32} ry={9} stroke={INK} strokeWidth={11} />
+          <Ellipse cx={100} cy={t - 26} rx={32} ry={9} stroke="#FFD23F" strokeWidth={6} />
+          <Ellipse cx={92} cy={t - 32} rx={8} ry={2} stroke="#FFFFFF" strokeOpacity={0.8} strokeWidth={2} />
+        </G>
+      );
   }
 }
 
@@ -583,6 +620,39 @@ function Wing({ id, l, w, color, accent }: { id: WingsId; l: number; w: number; 
         <G stroke={INK} strokeLinejoin="round">
           <Path d={`M${l + 12} ${w} Q${l - 20} ${w - 42} ${l - 52} ${w - 30} Q${l - 40} ${w + 6} ${l + 12} ${w + 8} Z`} fill="#3DDC97" strokeWidth={3} />
           <Path d={`M${l + 8} ${w + 3} Q${l - 20} ${w - 12} ${l - 46} ${w - 28}`} fill="none" strokeWidth={2} />
+        </G>
+      );
+    case 'rainbow': {
+      const cx = l + 12;
+      const bands: [number, string][] = [
+        [56, '#FF6B6B'],
+        [46, '#FFC93C'],
+        [36, '#3DDC97'],
+        [26, '#4CC9F0'],
+      ];
+      return (
+        <G fill="none" strokeLinecap="round">
+          <Path d={`M${cx - 62} ${w + 2} A62 62 0 0 1 ${cx} ${w - 60}`} stroke={INK} strokeWidth={3} />
+          <Path d={`M${cx - 20} ${w + 2} A20 20 0 0 1 ${cx} ${w - 18}`} stroke={INK} strokeWidth={3} />
+          {bands.map(([r, c]) => (
+            <Path key={r} d={`M${cx - r} ${w} A${r} ${r} 0 0 1 ${cx} ${w - r}`} stroke={c} strokeWidth={11} strokeLinecap="butt" />
+          ))}
+        </G>
+      );
+    }
+    case 'phoenix':
+      return (
+        <G stroke={INK} strokeLinejoin="round">
+          <Path
+            d={`M${l + 12} ${w - 6} C${l - 10} ${w - 30} ${l - 30} ${w - 50} ${l - 60} ${w - 46} C${l - 44} ${w - 36} ${l - 44} ${w - 28} ${l - 52} ${w - 18} C${l - 34} ${w - 16} ${l - 34} ${w - 8} ${l - 46} ${w + 2} C${l - 28} ${w + 4} ${l - 22} ${w + 12} ${l - 26} ${w + 22} C${l - 8} ${w + 14} ${l + 4} ${w + 18} ${l + 12} ${w + 14} Z`}
+            fill="#FF7B29"
+            strokeWidth={3}
+          />
+          <Path
+            d={`M${l + 8} ${w - 2} C${l - 8} ${w - 20} ${l - 24} ${w - 34} ${l - 42} ${w - 34} C${l - 30} ${w - 22} ${l - 32} ${w - 12} ${l - 36} ${w - 4} C${l - 22} ${w - 2} ${l - 16} ${w + 6} ${l - 16} ${w + 12} Z`}
+            fill="#FFD23F"
+            strokeWidth={0}
+          />
         </G>
       );
   }
@@ -665,6 +735,40 @@ function Tail({ id, r, b, color, accent }: { id: TailId; r: number; b: number; c
           <Path d={starPath(r + 30, b - 60, 15)} fill="#FFD23F" stroke={INK} strokeWidth={3} strokeLinejoin="round" />
         </G>
       );
+    case 'comet':
+      return (
+        <G>
+          <Noodle d={`M${r - 12} ${b - 24} C${r + 14} ${b - 24} ${r + 22} ${b - 40} ${r + 26} ${b - 54}`} color={color} width={7} />
+          <G strokeLinecap="round" strokeWidth={6}>
+            <Line x1={r + 40} y1={b - 72} x2={r + 66} y2={b - 78} stroke="#FF8FC7" />
+            <Line x1={r + 44} y1={b - 64} x2={r + 70} y2={b - 60} stroke="#4CC9F0" />
+            <Line x1={r + 40} y1={b - 56} x2={r + 62} y2={b - 42} stroke="#3DDC97" />
+          </G>
+          <Path d={starPath(r + 30, b - 64, 17)} fill="#FFE066" stroke={INK} strokeWidth={3} strokeLinejoin="round" />
+        </G>
+      );
+    case 'peacock': {
+      const bx = r - 6;
+      const by = b - 34;
+      return (
+        <G stroke={INK} strokeWidth={2.5}>
+          {[-80, -55, -30, -5, 20].map((deg) => {
+            const rad = (deg * Math.PI) / 180;
+            const fx = bx + Math.cos(rad) * 34;
+            const fy = by + Math.sin(rad) * 34;
+            const ex = bx + Math.cos(rad) * 50;
+            const ey = by + Math.sin(rad) * 50;
+            return (
+              <G key={deg}>
+                <Ellipse cx={fx} cy={fy} rx={26} ry={10} fill="#3DDC97" transform={`rotate(${deg} ${fx} ${fy})`} />
+                <Circle cx={ex} cy={ey} r={8} fill="#2E86DE" />
+                <Circle cx={ex} cy={ey} r={3.5} fill="#7B5CFF" strokeWidth={0} />
+              </G>
+            );
+          })}
+        </G>
+      );
+    }
   }
 }
 
@@ -742,6 +846,33 @@ function Pattern({ id, a, accent }: { id: PatternId; a: Anchors; accent: string 
           <Ellipse cx={124} cy={a.bottom - 10} rx={18} ry={12} />
         </G>
       );
+    case 'galaxy': {
+      const cy = (a.top + a.bottom) / 2 + 10;
+      return (
+        <G>
+          <Ellipse cx={100} cy={cy} rx={90} ry={30} fill="#1B1446" fillOpacity={0.55} transform={`rotate(-20 100 ${cy})`} />
+          <Ellipse cx={100} cy={cy} rx={60} ry={13} fill="#FF8FC7" fillOpacity={0.45} transform={`rotate(-20 100 ${cy})`} />
+          <G fill="#FFFFFF">
+            {spots.map(([x, y, r]) => (
+              <Path key={`${x}-${y}`} d={starPath(x, y, r * 0.75)} />
+            ))}
+            <Circle cx={92} cy={a.mouthY + 16} r={1.8} />
+            <Circle cx={150} cy={a.top + 50} r={1.8} />
+            <Circle cx={56} cy={a.bottom - 30} r={1.8} />
+          </G>
+        </G>
+      );
+    }
+    case 'rainbow': {
+      const cy = a.bottom + 26;
+      return (
+        <G fill="none" strokeWidth={11} strokeOpacity={0.9}>
+          {['#FF6B6B', '#FF9F43', '#FFE066', '#3DDC97', '#4CC9F0', '#B39DFF'].map((c, i) => (
+            <Circle key={c} cx={100} cy={cy} r={86 - i * 11} stroke={c} />
+          ))}
+        </G>
+      );
+    }
   }
 }
 
@@ -850,6 +981,15 @@ function Arm({ id, l, y, color, accent }: { id: ArmsId; l: number; y: number; co
           width={7}
         />
       );
+    case 'robot':
+      return (
+        <G stroke={INK} strokeWidth={3} strokeLinejoin="round">
+          <Rect x={l - 22} y={y - 6} width={30} height={12} rx={4} fill="#A0A4B8" />
+          <Rect x={l - 32} y={y + 2} width={12} height={22} rx={4} fill="#A0A4B8" />
+          <Circle cx={l - 26} cy={y} r={7} fill={accent} />
+          <Path d={`M${l - 30} ${y + 24} L${l - 38} ${y + 36} M${l - 22} ${y + 24} L${l - 14} ${y + 36}`} fill="none" strokeWidth={4} strokeLinecap="round" />
+        </G>
+      );
   }
 }
 
@@ -939,7 +1079,42 @@ function Accessory({ id, a, color, clipId }: { id: AccessoryId; a: Anchors; colo
           <Rect x={140} y={y - 14} width={18} height={30} rx={8} fill={color} stroke={INK} strokeWidth={3} />
         </G>
       );
+    case 'cape': {
+      // The cape itself hangs behind the body (see CapeBack); this is the clasp in front.
+      const cy = a.mouthY + 22;
+      return (
+        <G stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+          <Path d={`M76 ${cy - 8} L100 ${cy} L84 ${cy + 6} Z`} fill={color} />
+          <Path d={`M124 ${cy - 8} L100 ${cy} L116 ${cy + 6} Z`} fill={color} />
+          <Circle cx={100} cy={cy} r={6} fill="#FFC93C" />
+        </G>
+      );
+    }
+    case 'medal': {
+      const my = a.mouthY + 14;
+      return (
+        <G stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+          <Path d={`M84 ${my} L96 ${my + 22} L104 ${my + 22} L92 ${my} Z`} fill={color} />
+          <Path d={`M116 ${my} L104 ${my + 22} L96 ${my + 22} L108 ${my} Z`} fill={color} />
+          <Circle cx={100} cy={my + 32} r={12} fill="#FFC93C" />
+          <Path d={starPath(100, my + 32, 7)} fill="#FFF1A8" strokeWidth={0} />
+        </G>
+      );
+    }
   }
+}
+
+function CapeBack({ a, color }: { a: Anchors; color: string }) {
+  const r = 200 - a.left;
+  return (
+    <Path
+      d={`M${a.left + 10} ${a.mouthY + 10} Q100 ${a.mouthY} ${r - 10} ${a.mouthY + 10} L${r + 24} ${a.bottom + 10} Q100 ${a.bottom + 22} ${a.left - 24} ${a.bottom + 10} Z`}
+      fill={color}
+      stroke={INK}
+      strokeWidth={3}
+      strokeLinejoin="round"
+    />
+  );
 }
 
 type Props = {
@@ -966,6 +1141,11 @@ export function CreatureView({ look, size, focus = 'full' }: Props) {
   const armScale = scaleAround(sizes.arms, a.armL + 8, a.armY);
   const topScale = scaleAround(sizes.top, 100, a.top + 10);
   const glasses = look.accessory === 'glasses' || look.accessory === 'sunglasses';
+  // Hats sit on the head, so they are drawn in front of the body; horns and ears grow from behind it.
+  const topInFront = look.top === 'crown' || look.top === 'wizard';
+  const shineId = 'shine' + clipId;
+  // A shiny color is a gradient; parts accept it like any other color.
+  const color = look.shine ? `url(#${shineId})` : look.color;
 
   return (
     <Svg width={size} height={(size * view.h) / view.w} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}>
@@ -973,6 +1153,13 @@ export function CreatureView({ look, size, focus = 'full' }: Props) {
         <ClipPath id={clipId}>
           <Path d={a.path} />
         </ClipPath>
+        {look.shine && (
+          <LinearGradient id={shineId} gradientUnits="userSpaceOnUse" x1={40} y1={30} x2={160} y2={200}>
+            {SHINE_STOPS[look.shine].map((c, i, all) => (
+              <Stop key={i} offset={i / (all.length - 1)} stopColor={c} />
+            ))}
+          </LinearGradient>
+        )}
       </Defs>
 
       <Ellipse
@@ -984,34 +1171,42 @@ export function CreatureView({ look, size, focus = 'full' }: Props) {
         fillOpacity={look.legs === 'none' ? 0.07 : 0.1}
       />
       <G transform={scaleAround(sizes.tail, right - 10, a.bottom - 25)}>
-        <Tail id={look.tail} r={right} b={a.bottom} color={look.color} accent={look.accent} />
+        <Tail id={look.tail} r={right} b={a.bottom} color={color} accent={look.accent} />
       </G>
       <G transform={wingScale}>
-        <Wing id={look.wings} l={a.left} w={a.wingY} color={look.color} accent={look.accent} />
+        <Wing id={look.wings} l={a.left} w={a.wingY} color={color} accent={look.accent} />
       </G>
       <G transform={MIRROR}>
         <G transform={wingScale}>
-          <Wing id={look.wings} l={a.left} w={a.wingY} color={look.color} accent={look.accent} />
+          <Wing id={look.wings} l={a.left} w={a.wingY} color={color} accent={look.accent} />
         </G>
       </G>
       <G transform={armScale}>
-        <Arm id={look.arms} l={a.armL} y={a.armY} color={look.color} accent={look.accent} />
+        <Arm id={look.arms} l={a.armL} y={a.armY} color={color} accent={look.accent} />
       </G>
       <G transform={MIRROR}>
         <G transform={armScale}>
-          <Arm id={rightArm} l={a.armL} y={a.armY} color={look.color} accent={look.accent} />
+          <Arm id={rightArm} l={a.armL} y={a.armY} color={color} accent={look.accent} />
         </G>
       </G>
-      {look.top !== 'crown' && (
+      {look.accessory === 'cape' && <CapeBack a={a} color={look.extra} />}
+      {!topInFront && (
         <G transform={topScale}>
-          <Top id={look.top} t={a.top} color={look.color} accent={look.accent} />
+          <Top id={look.top} t={a.top} color={color} accent={look.accent} />
         </G>
       )}
-      <Legs id={look.legs} b={a.bottom} color={look.color} accent={look.accent} />
+      <Legs id={look.legs} b={a.bottom} color={color} accent={look.accent} />
 
-      <Path d={a.path} fill={look.color} />
+      <Path d={a.path} fill={color} />
       <G clipPath={`url(#${clipId})`}>
         <Pattern id={look.pattern} a={a} accent={look.accent} />
+        {look.shine === 'galaxy' && (
+          <G fill="#FFFFFF">
+            {[[64, 0.3], [132, 0.45], [96, 0.7], [150, 0.8], [58, 0.85], [118, 0.2]].map(([x, k]) => (
+              <Circle key={x} cx={x} cy={a.top + (a.bottom - a.top) * k} r={2.2} />
+            ))}
+          </G>
+        )}
         <Ellipse cx={72} cy={a.top + 24} rx={26} ry={16} fill="#FFFFFF" fillOpacity={0.28} transform={`rotate(-25 72 ${a.top + 24})`} />
       </G>
       <Path d={a.path} fill="none" stroke={INK} strokeWidth={STROKE} strokeLinejoin="round" />
@@ -1028,9 +1223,9 @@ export function CreatureView({ look, size, focus = 'full' }: Props) {
       <G transform={scaleAround(sizes.nose, 100, noseY)}>
         <Nose id={look.nose} y={noseY} />
       </G>
-      {look.top === 'crown' && (
+      {topInFront && (
         <G transform={topScale}>
-          <Top id="crown" t={a.top} color={look.color} accent={look.accent} />
+          <Top id={look.top} t={a.top} color={color} accent={look.accent} />
         </G>
       )}
       <G transform={glasses ? eyeScale : undefined}>

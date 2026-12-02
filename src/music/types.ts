@@ -16,8 +16,19 @@ export const INSTRUMENTS = [
   { id: 'flute', emoji: '🎐', color: '#FF8FC7' },
   { id: 'bass', emoji: '🎸', color: '#7B5CFF' },
 ] as const;
-export type InstrumentId = (typeof INSTRUMENTS)[number]['id'];
-export const INSTRUMENT_COLOR = Object.fromEntries(INSTRUMENTS.map((i) => [i.id, i.color])) as Record<InstrumentId, string>;
+/** Funny sounds, opened with stars in the Treasure Chest. */
+export const FUNNY_INSTRUMENTS = [
+  { id: 'cat', emoji: '🐱', color: '#A1887F' },
+  { id: 'frog', emoji: '🐸', color: '#1DD1A1' },
+  { id: 'boing', emoji: '🪀', color: '#4CC9F0' },
+  { id: 'laser', emoji: '👾', color: '#E84393' },
+] as const;
+export const ALL_INSTRUMENTS = [...INSTRUMENTS, ...FUNNY_INSTRUMENTS];
+export type BaseInstrumentId = (typeof INSTRUMENTS)[number]['id'];
+export type FunnyInstrumentId = (typeof FUNNY_INSTRUMENTS)[number]['id'];
+export type InstrumentId = BaseInstrumentId | FunnyInstrumentId;
+export const INSTRUMENT_COLOR = Object.fromEntries(ALL_INSTRUMENTS.map((i) => [i.id, i.color])) as Record<InstrumentId, string>;
+export const instrumentRewardId = (id: FunnyInstrumentId) => `instrument:${id}`;
 
 /**
  * C major pentatonic, so any mix of notes sounds friendly together.

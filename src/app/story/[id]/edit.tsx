@@ -6,6 +6,7 @@ import { Screen } from '@/components/ui';
 import { CreatureView } from '@/creatures/CreatureView';
 import { newId } from '@/creatures/types';
 import type { TranslationKey } from '@/i18n';
+import { STICKER_PACK_IDS, STICKER_PACKS, stickerRewardId } from '@/rewards/catalog';
 import { useAppStore } from '@/store/AppStore';
 import { useStoryStore } from '@/store/StoryStore';
 import { deleteAudioFile } from '@/stories/files';
@@ -47,7 +48,7 @@ function promptFor(index: number, story: Story): { key: TranslationKey; card?: C
 
 export default function StoryEditor() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t, creatures } = useAppStore();
+  const { t, creatures, isOpen } = useAppStore();
   const { stories, updateStory, deleteStory } = useStoryStore();
   const { width: screenWidth } = useWindowDimensions();
   const story = stories.find((s) => s.id === id);
@@ -291,12 +292,17 @@ export default function StoryEditor() {
                 ))}
               </ScrollView>
               <View style={s.emojiGrid}>
-                {EMOJI_STICKERS.map((emoji) => (
+                {[...EMOJI_STICKERS, ...STICKER_PACK_IDS.filter((p) => isOpen(stickerRewardId(p))).flatMap((p) => STICKER_PACKS[p])].map((emoji) => (
                   <Pressable key={emoji} onPress={() => addSticker({ kind: 'emoji', emoji })} style={s.emojiItem}>
                     <Text style={s.emoji}>{emoji}</Text>
                   </Pressable>
                 ))}
               </View>
+              {STICKER_PACK_IDS.some((p) => !isOpen(stickerRewardId(p))) && (
+                <Pressable onPress={() => router.push('/treasure')} style={({ pressed }) => [s.morePacks, pressed && s.pressed]} accessibilityRole="button">
+                  <Text style={s.morePacksText}>🎁 {t('editor.morePacks')} →</Text>
+                </Pressable>
+              )}
             </>
           )}
 
@@ -402,6 +408,8 @@ const s = StyleSheet.create({
   tray: { gap: 10 },
   trayItem: { backgroundColor: colors.card, borderRadius: radius.sm, padding: 4, borderWidth: 2, borderColor: colors.line },
   emojiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  morePacks: { alignSelf: 'flex-start', backgroundColor: colors.sun, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10 },
+  morePacksText: { fontSize: 15, fontFamily: fonts.bold, color: colors.ink },
   emojiItem: { width: 52, height: 52, borderRadius: 14, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.line },
   emoji: { fontSize: 30 },
   textButton: { paddingHorizontal: 14, height: 50, borderRadius: 16, backgroundColor: colors.card, justifyContent: 'center', borderWidth: 3, borderColor: colors.line },
