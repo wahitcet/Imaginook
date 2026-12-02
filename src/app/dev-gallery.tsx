@@ -50,6 +50,10 @@ export default function DevGallery() {
 
   return (
     <ScrollView contentContainerStyle={s.page}>
+      {/* The app icon is made from this drawing (see scripts in the phase 5 notes). */}
+      <View nativeID="icon-art" style={s.cell}>
+        <CreatureView look={DEFAULT_LOOK} size={200} />
+      </View>
       <View style={s.section}>
         <Text style={s.title}>premium</Text>
         <View style={s.row}>

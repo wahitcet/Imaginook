@@ -326,6 +326,11 @@ export const tr = {
   'lab.shines': '✨ Parlak renkler',
   'song.funny': 'Komik sesler',
   'editor.morePacks': 'Daha fazla çıkartma',
+  'gate.title': 'Bu bölüm büyükler için',
+  'gate.hint': 'Devam etmek için soruyu cevaplayın.',
+  'gate.wrong': 'Olmadı, yeni bir soru deneyin.',
+  'settings.about': 'Hakkında',
+  'settings.privacy': 'Gizlilik politikası',
 } as const;
 
 export type TranslationKey = keyof typeof tr;

@@ -328,4 +328,9 @@ export const en: Record<TranslationKey, string> = {
   'lab.shines': '✨ Shiny colors',
   'song.funny': 'Funny sounds',
   'editor.morePacks': 'More stickers',
+  'gate.title': 'This part is for grown-ups',
+  'gate.hint': 'Answer the question to continue.',
+  'gate.wrong': 'Not quite, try a new question.',
+  'settings.about': 'About',
+  'settings.privacy': 'Privacy policy',
 };
