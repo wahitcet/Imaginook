@@ -48,6 +48,8 @@ export default function StoryReader() {
   // When the current page opened, to light up words at reading pace on pages without a voice.
   const [openedAt, setOpenedAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
+  // The space left between the header and the buttons, so a sideways page always fits on screen.
+  const [area, setArea] = useState({ width: 0, height: 0 });
 
   const page = story && index >= 0 && index < story.pages.length ? story.pages[index] : null;
   const player = useAudioPlayer(page?.audio ?? null);
@@ -169,7 +171,7 @@ export default function StoryReader() {
   const fontSize = TEXT_SIZES[textSize];
   // Sideways, the picture takes the left and the words the right.
   const canvasWidth = landscape
-    ? Math.min(screenWidth * 0.58, ((screenHeight - 150) * CANVAS_W) / CANVAS_H)
+    ? Math.min((area.width || screenWidth) * 0.58, (((area.height || screenHeight - 200) - 44) * CANVAS_W) / CANVAS_H)
     : Math.min(screenWidth - 32, 560);
 
   const replay = () => {
@@ -256,7 +258,7 @@ export default function StoryReader() {
         </View>
       }
     >
-      <View style={s.flex} {...swipe.panHandlers}>
+      <View style={s.flex} onLayout={(e) => setArea({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })} {...swipe.panHandlers}>
         <ScrollView contentContainerStyle={[s.content, landscape && s.contentWide]}>
           <Animated.View style={pageTurn}>{content}</Animated.View>
         </ScrollView>
