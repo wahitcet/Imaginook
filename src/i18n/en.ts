@@ -386,4 +386,9 @@ export const en: Record<TranslationKey, string> = {
   'editor.neatHint': 'Wobbly circles, squares, triangles and lines become neat when you lift your finger.',
   'editor.redo': 'Redo',
   'editor.clear': 'Clear drawing',
+  'reader.autoPlay': 'Read the book',
+  'reader.stop': 'Stop',
+  'reader.bigger': 'Bigger text',
+  'reader.smaller': 'Smaller text',
+  'reader.rotate': 'Turn the book sideways',
 };

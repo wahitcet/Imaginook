@@ -384,6 +384,11 @@ export const tr = {
   'editor.neatHint': 'Yamuk çizdiğin daire, kare, üçgen ve çizgiler parmağını kaldırınca düzgün olur.',
   'editor.redo': 'İleri al',
   'editor.clear': 'Çizimi temizle',
+  'reader.autoPlay': 'Kitabı oku',
+  'reader.stop': 'Durdur',
+  'reader.bigger': 'Yazıyı büyüt',
+  'reader.smaller': 'Yazıyı küçült',
+  'reader.rotate': 'Kitabı yan çevir',
 } as const;
 
 export type TranslationKey = keyof typeof tr;
