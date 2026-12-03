@@ -5,8 +5,19 @@ import { useAppStore } from '@/store/AppStore';
 import { useSongStore } from '@/store/SongStore';
 import { colors, fonts, radius } from '@/theme';
 
-/** Picks a Sound Painter song to play softly behind a story page. */
-export function SongPicker({ value, onChange }: { value: string | null; onChange: (songId: string | null) => void }) {
+/** Picks a Sound Painter song to play softly behind a story or one of its pages. */
+export function SongPicker({
+  value,
+  onChange,
+  noneLabel,
+  noneEmoji = '🔇',
+}: {
+  value: string | null;
+  onChange: (songId: string | null) => void;
+  /** What choosing no song here means (by default: silence). */
+  noneLabel?: string;
+  noneEmoji?: string;
+}) {
   const { t } = useAppStore();
   const { songs } = useSongStore();
 
@@ -15,8 +26,8 @@ export function SongPicker({ value, onChange }: { value: string | null; onChange
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row}>
       <Pressable onPress={() => onChange(null)} style={[s.item, s.none, value === null && s.selected]} accessibilityRole="button">
-        <Text style={s.noneEmoji}>🔇</Text>
-        <Text style={s.title}>{t('editor.noSong')}</Text>
+        <Text style={s.noneEmoji}>{noneEmoji}</Text>
+        <Text style={s.title}>{noneLabel ?? t('editor.noSong')}</Text>
       </Pressable>
       {songs.map((song) => (
         <Pressable

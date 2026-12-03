@@ -6,25 +6,32 @@ import { Screen } from '@/components/ui';
 import { CreatureView } from '@/creatures/CreatureView';
 import { newId } from '@/creatures/types';
 import type { TranslationKey } from '@/i18n';
+import Svg from 'react-native-svg';
+
 import { STICKER_PACK_IDS, STICKER_PACKS, stickerRewardId } from '@/rewards/catalog';
 import { useAppStore } from '@/store/AppStore';
 import { useStoryStore } from '@/store/StoryStore';
+import { useSongStore } from '@/store/SongStore';
 import { deleteAudioFile } from '@/stories/files';
-import { PageCanvas, type Brush } from '@/stories/PageCanvas';
+import { PageCanvas, clampScale, type Brush } from '@/stories/PageCanvas';
+import { pickPhoto, type PhotoSource } from '@/stories/photos';
 import { Recorder } from '@/stories/Recorder';
+import { SCENE_BASE, SceneArt } from '@/stories/scenes';
 import { SongPicker } from '@/stories/SongPicker';
+import { ColorRow, PhotoButtons, StickerTray } from '@/stories/StickerTray';
 import {
   BRUSH_SIZES,
   CANVAS_H,
   CANVAS_W,
   CARD_EMOJI,
   CARD_STYLE,
-  EMOJI_STICKERS,
   INK_COLORS,
   MAX_PAGES,
   PAGE_BGS,
+  SCENES,
   newPage,
   type CardKind,
+  type Sticker,
   type StickerContent,
   type Story,
   type StoryPage,
@@ -32,7 +39,7 @@ import {
 } from '@/stories/types';
 import { colors, fonts, radius, shadow } from '@/theme';
 
-type Mode = 'draw' | 'sticker' | 'write';
+type Mode = 'draw' | 'sticker' | 'write' | 'song';
 type Snapshot = { index: number; page: StoryPage };
 
 const MAX_UNDO = 40;
@@ -50,6 +57,7 @@ export default function StoryEditor() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, creatures, isOpen } = useAppStore();
   const { stories, updateStory, deleteStory } = useStoryStore();
+  const { songs } = useSongStore();
   const { width: screenWidth } = useWindowDimensions();
   const story = stories.find((s) => s.id === id);
 
@@ -59,6 +67,8 @@ export default function StoryEditor() {
   const [showBg, setShowBg] = useState(false);
   const [selectedSticker, setSelectedSticker] = useState<string | null>(null);
   const [history, setHistory] = useState<Snapshot[]>([]);
+  const [shapeColor, setShapeColor] = useState<string>(INK_COLORS[4]);
+  const [photoBusy, setPhotoBusy] = useState(false);
 
   const index = story ? Math.min(pageIndex, story.pages.length - 1) : 0;
   const page = story?.pages[index];
@@ -77,6 +87,12 @@ export default function StoryEditor() {
   const onMoveSticker = useCallback(
     (stickerId: string, x: number, y: number) =>
       changePage((p) => ({ ...p, stickers: p.stickers.map((st) => (st.id === stickerId ? { ...st, x, y } : st)) })),
+    [changePage],
+  );
+
+  const onResizeSticker = useCallback(
+    (stickerId: string, scale: number) =>
+      changePage((p) => ({ ...p, stickers: p.stickers.map((st) => (st.id === stickerId ? { ...st, scale: clampScale(scale) } : st)) })),
     [changePage],
   );
 
@@ -149,8 +165,29 @@ export default function StoryEditor() {
   const resizeSticker = (delta: number) =>
     changePage((p) => ({
       ...p,
-      stickers: p.stickers.map((st) => (st.id === selectedSticker ? { ...st, scale: Math.max(0.4, Math.min(2.6, st.scale + delta)) } : st)),
+      stickers: p.stickers.map((st) => (st.id === selectedSticker ? { ...st, scale: clampScale(st.scale + delta) } : st)),
     }));
+
+  const selected = page.stickers.find((st) => st.id === selectedSticker);
+
+  /** Changes the chosen sticker's own settings (bubble words, shape color...). */
+  const changeSelected = (fn: (st: Sticker) => Sticker, remember = true) =>
+    changePage((p) => ({ ...p, stickers: p.stickers.map((st) => (st.id === selectedSticker ? fn(st) : st)) }), remember);
+
+  const addPhoto = async (source: PhotoSource, asBackground: boolean) => {
+    if (photoBusy) return;
+    setPhotoBusy(true);
+    try {
+      const photo = await pickPhoto(source, asBackground);
+      if (photo === 'denied') Alert.alert(t('editor.cameraDenied'));
+      else if (photo && asBackground) changePage((p) => ({ ...p, photo: photo.uri }));
+      else if (photo) addSticker({ kind: 'photo', uri: photo.uri, aspect: photo.aspect });
+    } catch {
+      Alert.alert(t('editor.photoFailed'));
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
 
   const removeSticker = () => {
     changePage((p) => ({ ...p, stickers: p.stickers.filter((st) => st.id !== selectedSticker) }));
@@ -166,6 +203,15 @@ export default function StoryEditor() {
       right={
         <View style={s.headerButtons}>
           <RoundButton emoji="🗑️" label={t('editor.deleteStory')} onPress={deleteWholeStory} />
+          <RoundButton
+            emoji="🎵"
+            label={t('editor.songTitle')}
+            onPress={() => {
+              setMode(mode === 'song' ? 'draw' : 'song');
+              setSelectedSticker(null);
+            }}
+            color={mode === 'song' || story.song ? colors.pink : colors.card}
+          />
           <RoundButton emoji="📖" label={t('editor.read')} onPress={() => router.push(`/story/${story.id}/read`)} color={colors.sun} />
         </View>
       }
@@ -188,12 +234,13 @@ export default function StoryEditor() {
           <PageCanvas
             page={page}
             width={canvasWidth}
-            mode={mode === 'write' ? 'view' : mode}
+            mode={mode === 'draw' || mode === 'sticker' ? mode : 'view'}
             brush={brush}
             onStroke={onStroke}
             selectedSticker={selectedSticker}
             onSelectSticker={setSelectedSticker}
             onMoveSticker={onMoveSticker}
+            onResizeSticker={onResizeSticker}
           />
         </View>
 
@@ -255,49 +302,102 @@ export default function StoryEditor() {
                 </Pressable>
               </View>
               {showBg && (
-                <View style={s.swatches}>
-                  {PAGE_BGS.map((c) => (
-                    <Pressable
-                      key={c}
-                      onPress={() => changePage((p) => ({ ...p, bg: c }))}
-                      style={[s.swatch, s.bgSwatch, { backgroundColor: c }, page.bg === c && s.swatchSelected]}
-                      accessibilityRole="button"
+                <>
+                  <Text style={s.trayTitle}>{t('editor.colors')}</Text>
+                  <View style={s.swatches}>
+                    {PAGE_BGS.map((c) => (
+                      <Pressable
+                        key={c}
+                        onPress={() => changePage((p) => ({ ...p, bg: c, scene: null, photo: null }))}
+                        style={[s.swatch, s.bgSwatch, { backgroundColor: c }, !page.scene && !page.photo && page.bg === c && s.swatchSelected]}
+                        accessibilityRole="button"
+                      />
+                    ))}
+                  </View>
+                  <Text style={s.trayTitle}>{t('editor.scenes')}</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tray}>
+                    {SCENES.map((scene) => (
+                      <Pressable
+                        key={scene}
+                        onPress={() => changePage((p) => ({ ...p, scene, photo: null, bg: SCENE_BASE[scene] }))}
+                        style={[s.scene, !page.photo && page.scene === scene && s.sceneSelected]}
+                        accessibilityRole="button"
+                        accessibilityLabel={t(`scene.${scene}`)}
+                      >
+                        <Svg width={84} height={63} viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}>
+                          <SceneArt scene={scene} />
+                        </Svg>
+                        <Text style={s.sceneName}>{t(`scene.${scene}`)}</Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                  <Text style={s.trayTitle}>📷 {t('editor.photo')}</Text>
+                  <PhotoButtons onPhoto={(source) => addPhoto(source, true)} busy={photoBusy} />
+                  {(page.photo || page.scene) && (
+                    <TextButton
+                      label={`✖️ ${t('editor.removePicture')}`}
+                      onPress={() => changePage((p) => ({ ...p, scene: null, photo: null, bg: PAGE_BGS[0] }))}
                     />
-                  ))}
-                </View>
+                  )}
+                </>
               )}
             </>
           )}
 
           {mode === 'sticker' && (
             <>
-              {selectedSticker ? (
-                <View style={s.toolRow}>
-                  <TextButton label={`➖ ${t('editor.smaller')}`} onPress={() => resizeSticker(-0.2)} />
-                  <TextButton label={`➕ ${t('editor.bigger')}`} onPress={() => resizeSticker(0.2)} />
-                  <TextButton label="🗑️" onPress={removeSticker} />
-                  <Pressable onPress={undo} disabled={history.length === 0} style={[s.tool, history.length === 0 && s.toolOff]} accessibilityLabel={t('lab.undo')}>
-                    <Text style={s.toolEmoji}>↩️</Text>
-                  </Pressable>
-                </View>
+              {selected ? (
+                <>
+                  <View style={s.toolRow}>
+                    <TextButton label={`➖ ${t('editor.smaller')}`} onPress={() => resizeSticker(-0.2)} />
+                    <TextButton label={`➕ ${t('editor.bigger')}`} onPress={() => resizeSticker(0.2)} />
+                    {selected.kind === 'bubble' && (
+                      <TextButton
+                        label={`↔️ ${t('editor.flip')}`}
+                        onPress={() => changeSelected((st) => (st.kind === 'bubble' ? { ...st, flip: !st.flip } : st))}
+                      />
+                    )}
+                    <TextButton label="🗑️" onPress={removeSticker} />
+                    <Pressable onPress={undo} disabled={history.length === 0} style={[s.tool, history.length === 0 && s.toolOff]} accessibilityLabel={t('lab.undo')}>
+                      <Text style={s.toolEmoji}>↩️</Text>
+                    </Pressable>
+                  </View>
+                  <Text style={s.hint}>{t('editor.resizeHint')}</Text>
+                  {selected.kind === 'bubble' && (
+                    <>
+                      <Text style={s.trayTitle}>💬 {t('editor.bubbleText')}</Text>
+                      <TextInput
+                        value={selected.text}
+                        onChangeText={(text) => changeSelected((st) => (st.kind === 'bubble' ? { ...st, text } : st), false)}
+                        placeholder={t('editor.bubblePlaceholder')}
+                        placeholderTextColor={colors.inkSoft}
+                        maxLength={60}
+                        style={s.bubbleInput}
+                      />
+                    </>
+                  )}
+                  {selected.kind === 'shape' && (
+                    <ColorRow
+                      value={selected.color}
+                      onChange={(color) => {
+                        setShapeColor(color);
+                        changeSelected((st) => (st.kind === 'shape' ? { ...st, color } : st));
+                      }}
+                    />
+                  )}
+                </>
               ) : (
                 <Text style={s.hint}>{t('editor.stickerHint')}</Text>
               )}
-              <Text style={s.trayTitle}>{t('home.myCreatures')}</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tray}>
-                {[{ id: 'hero', look: story.hero.look }, ...creatures.map((c) => ({ id: c.id, look: c.look }))].map((c) => (
-                  <Pressable key={c.id} onPress={() => addSticker({ kind: 'creature', look: c.look })} style={s.trayItem}>
-                    <CreatureView look={c.look} size={70} />
-                  </Pressable>
-                ))}
-              </ScrollView>
-              <View style={s.emojiGrid}>
-                {[...EMOJI_STICKERS, ...STICKER_PACK_IDS.filter((p) => isOpen(stickerRewardId(p))).flatMap((p) => STICKER_PACKS[p])].map((emoji) => (
-                  <Pressable key={emoji} onPress={() => addSticker({ kind: 'emoji', emoji })} style={s.emojiItem}>
-                    <Text style={s.emoji}>{emoji}</Text>
-                  </Pressable>
-                ))}
-              </View>
+              <StickerTray
+                creatures={[{ id: 'hero', look: story.hero.look }, ...creatures.map((c) => ({ id: c.id, look: c.look }))]}
+                treasure={STICKER_PACK_IDS.filter((p) => isOpen(stickerRewardId(p))).flatMap((p) => STICKER_PACKS[p])}
+                onAdd={addSticker}
+                onPhoto={addPhoto}
+                photoBusy={photoBusy}
+                shapeColor={shapeColor}
+                onShapeColor={setShapeColor}
+              />
               {STICKER_PACK_IDS.some((p) => !isOpen(stickerRewardId(p))) && (
                 <Pressable onPress={() => router.push('/treasure')} style={({ pressed }) => [s.morePacks, pressed && s.pressed]} accessibilityRole="button">
                   <Text style={s.morePacksText}>🎁 {t('editor.morePacks')} →</Text>
@@ -330,8 +430,25 @@ export default function StoryEditor() {
               />
               <Text style={s.trayTitle}>{t('editor.orVoice')}</Text>
               <Recorder key={page.id} uri={page.audio} onChange={(audio) => changePage((p) => ({ ...p, audio }), false)} />
-              <Text style={s.trayTitle}>🎵 {t('editor.addSong')}</Text>
-              <SongPicker value={page.song ?? null} onChange={(song) => changePage((p) => ({ ...p, song }), false)} />
+            </>
+          )}
+
+          {mode === 'song' && (
+            <>
+              <Text style={s.trayTitle}>🎵 {t('editor.songTitle')}</Text>
+              <Text style={s.hint}>{t('editor.songHint')}</Text>
+              <SongPicker value={story.song ?? null} onChange={(song) => updateStory(story.id, (st) => ({ ...st, song }))} />
+              {songs.length > 0 && (
+                <>
+                  <Text style={[s.trayTitle, s.spaced]}>{t('editor.pageSong')}</Text>
+                  <SongPicker
+                    value={page.song ?? null}
+                    onChange={(song) => changePage((p) => ({ ...p, song }), false)}
+                    noneLabel={t('editor.sameSong')}
+                    noneEmoji="📖"
+                  />
+                </>
+              )}
             </>
           )}
         </ScrollView>
@@ -406,12 +523,13 @@ const s = StyleSheet.create({
   hint: { fontSize: 16, fontFamily: fonts.semibold, color: colors.inkSoft },
   trayTitle: { fontSize: 17, fontFamily: fonts.bold, color: colors.ink },
   tray: { gap: 10 },
-  trayItem: { backgroundColor: colors.card, borderRadius: radius.sm, padding: 4, borderWidth: 2, borderColor: colors.line },
-  emojiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  scene: { alignItems: 'center', gap: 4, padding: 4, borderRadius: radius.sm, borderWidth: 3, borderColor: colors.line, backgroundColor: colors.card, overflow: 'hidden' },
+  sceneSelected: { borderColor: colors.primary },
+  sceneName: { fontSize: 13, fontFamily: fonts.bold, color: colors.ink },
+  spaced: { marginTop: 8 },
+  bubbleInput: { backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 3, borderColor: colors.primary, paddingHorizontal: 14, paddingVertical: 10, fontSize: 19, fontFamily: fonts.bold, color: colors.ink },
   morePacks: { alignSelf: 'flex-start', backgroundColor: colors.sun, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10 },
   morePacksText: { fontSize: 15, fontFamily: fonts.bold, color: colors.ink },
-  emojiItem: { width: 52, height: 52, borderRadius: 14, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.line },
-  emoji: { fontSize: 30 },
   textButton: { paddingHorizontal: 14, height: 50, borderRadius: 16, backgroundColor: colors.card, justifyContent: 'center', borderWidth: 3, borderColor: colors.line },
   textButtonLabel: { fontSize: 16, fontFamily: fonts.bold, color: colors.ink },
   promptRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },

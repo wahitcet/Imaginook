@@ -2,7 +2,7 @@
   "expo": {
     "name": "Imaginook",
     "slug": "imaginook",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -15,7 +15,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.wahitcet.imaginook",
-      "versionCode": 1,
+      "versionCode": 2,
       "blockedPermissions": [
         "android.permission.INTERNET",
         "android.permission.SYSTEM_ALERT_WINDOW",
@@ -41,6 +41,14 @@
           "enableBackgroundRecording": false
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Imaginook lets children add a photo to a story page. Photos stay on this device.",
+          "cameraPermission": "Imaginook lets children take a photo for a story page. Photos stay on this device."
+        }
+      ],
+      "expo-screen-orientation",
       "./plugins/withReleaseSigning",
       "./plugins/withShortNativePaths"
     ],

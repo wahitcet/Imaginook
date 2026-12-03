@@ -88,7 +88,7 @@ const KINDS: Record<Section, QuestKind[]> = {
     { key: 'words', done: (d) => anyStory(d, (s) => words(s) >= 20) },
     { key: 'night', done: (d) => anyPage(d, (p) => p.bg === '#2B2D42' && p.strokes.length > 0) },
     { key: 'colors', done: (d) => anyPage(d, (p) => new Set(p.strokes.filter((s) => !s.erase).map((s) => s.color)).size >= 4) },
-    { key: 'music', done: (d) => anyPage(d, (p) => !!p.song) },
+    { key: 'music', done: (d) => d.stories.some((s) => !!s.song) || anyPage(d, (p) => !!p.song) },
   ],
   sound: [
     {

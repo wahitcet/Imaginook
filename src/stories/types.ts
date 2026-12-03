@@ -18,7 +18,14 @@ export type Stroke = {
   erase?: boolean;
 };
 
-export type StickerContent = { kind: 'creature'; look: CreatureLook } | { kind: 'emoji'; emoji: string };
+export type StickerContent =
+  | { kind: 'creature'; look: CreatureLook }
+  | { kind: 'emoji'; emoji: string }
+  /** A photo from the gallery or camera; `aspect` is width / height. */
+  | { kind: 'photo'; uri: string; aspect: number }
+  /** A speech bubble with the child's words in it; `flip` puts the tail on the other side. */
+  | { kind: 'bubble'; text: string; flip?: boolean }
+  | { kind: 'shape'; shape: ShapeId; color: string };
 export type Sticker = { id: string; x: number; y: number; scale: number } & StickerContent;
 
 export type StoryPage = {
@@ -29,8 +36,33 @@ export type StoryPage = {
   text: string;
   /** file:// uri of the child's voice recording for this page */
   audio: string | null;
-  /** A song from the Sound Painter that plays softly behind this page. */
+  /** A song from the Sound Painter that plays softly behind this page, instead of the story's song. */
   song?: string | null;
+  /** A ready-made picture behind the drawing. */
+  scene?: SceneId | null;
+  /** file:// uri of a photo filling the page behind the drawing (wins over the scene). */
+  photo?: string | null;
+};
+
+export const SCENES = ['meadow', 'sea', 'forest', 'space', 'city', 'night', 'snow', 'desert'] as const;
+export type SceneId = (typeof SCENES)[number];
+
+export const SHAPES = ['star', 'heart', 'circle', 'square', 'triangle', 'cloud', 'moon', 'bolt', 'arrow', 'flower'] as const;
+export type ShapeId = (typeof SHAPES)[number];
+
+/** Emoji stickers in tabs. The first tab is also where daily quests pick their sticker from. */
+export const EMOJI_GROUPS = {
+  nature: ['🌳', '🌲', '🌴', '🌵', '🌸', '🌻', '🌷', '🍄', '🍀', '🍁', '🌈', '⭐', '🌙', '☀️', '☁️', '❄️', '🔥', '💧', '🌊', '⛰️'],
+  animals: ['🐶', '🐱', '🐰', '🐻', '🐼', '🦊', '🦁', '🐯', '🐸', '🐵', '🐔', '🐧', '🦉', '🐢', '🐟', '🐙', '🦋', '🐞', '🐝', '🐘'],
+  people: ['👧', '👦', '👩', '👨', '👵', '👴', '👶', '🧒', '👸', '🤴', '🧙', '🦸', '🧑‍🚀', '🧑‍🍳', '👮', '🧑‍🚒', '🤡', '🥷'],
+  faces: ['😀', '😂', '😍', '😎', '🤔', '😮', '😢', '😡', '😴', '🥳', '😱', '🤗', '😋', '🙈', '❤️', '💔', '💤', '❗', '❓', '💥'],
+  vehicles: ['🚗', '🚌', '🚓', '🚑', '🚒', '🚜', '🚲', '🛴', '🚂', '✈️', '🚁', '🚀', '⛵', '🚢', '🛶', '🎈'],
+  food: ['🍎', '🍌', '🍓', '🍒', '🍇', '🥕', '🌽', '🍞', '🧀', '🥚', '🍔', '🍟', '🍰', '🎂', '🍫', '🍬', '🍭', '🥛'],
+  things: ['🏠', '🏰', '⛺', '🏫', '🎁', '👑', '💎', '🔑', '🗝️', '📦', '🧸', '⚽', '🎨', '📚', '🔦', '⏰', '🎩', '🪁', '🛏️', '🚪'],
+} as const;
+export type EmojiGroupId = keyof typeof EMOJI_GROUPS;
+export const EMOJI_GROUP_ICON: Record<EmojiGroupId, string> = {
+  nature: '🌳', animals: '🐶', people: '🧒', faces: '😀', vehicles: '🚗', food: '🍎', things: '🎁',
 };
 
 export const PLACES = [
@@ -75,6 +107,8 @@ export type Story = {
   twist: TwistId;
   item: ItemId;
   pages: StoryPage[];
+  /** A Sound Painter song that plays all through the book. */
+  song?: string | null;
   createdAt: number;
   updatedAt: number;
 };

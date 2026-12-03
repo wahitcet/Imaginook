@@ -33,8 +33,10 @@ export default function StoryReader() {
     if (page?.audio) player.play();
   }, [player, page?.audio]);
 
-  // The page's song plays softly behind it, on repeat.
-  const song = page?.song ? songs.find((s) => s.id === page.song) : undefined;
+  // The story's song plays softly all through the book, on repeat; a page may choose its own instead.
+  // The same song carries on from page to page without starting over.
+  const songId = page?.song ?? story?.song ?? null;
+  const song = songId ? songs.find((s) => s.id === songId) : undefined;
   const songPlayer = useAudioPlayer(null);
   const songSource = song ? songUri(song) : null;
   useEffect(() => {

@@ -1,8 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { deleteAudioFile } from '@/stories/files';
+import { cleanUpPhotos, deleteAudioFile } from '@/stories/files';
 import type { Story } from '@/stories/types';
 import { storage } from './storage';
+
+/** Every photo a book still uses, as a page background or as a sticker. */
+function photoUris(stories: Story[]): string[] {
+  return stories.flatMap((story) =>
+    story.pages.flatMap((page) => [
+      ...(page.photo ? [page.photo] : []),
+      ...page.stickers.flatMap((st) => (st.kind === 'photo' ? [st.uri] : [])),
+    ]),
+  );
+}
 
 const STORAGE_KEY = 'imaginook.stories.v1';
 /** Drawing changes very often; wait for a short pause before writing to the phone's storage. */
@@ -24,7 +34,11 @@ export function StoryStoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     storage
       .getItem(STORAGE_KEY)
-      .then((raw) => setStories(raw ? (JSON.parse(raw) as Story[]) : []))
+      .then((raw) => {
+        const loaded = raw ? (JSON.parse(raw) as Story[]) : [];
+        setStories(loaded);
+        cleanUpPhotos(photoUris(loaded));
+      })
       .catch(() => setStories([]));
   }, []);
 
