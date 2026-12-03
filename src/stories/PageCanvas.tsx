@@ -4,6 +4,7 @@ import Svg, { Defs, G, Mask, Path, Rect } from 'react-native-svg';
 
 import { CREATURE_ASPECT, CreatureView } from '@/creatures/CreatureView';
 import { fonts } from '@/theme';
+import { boundsOf, moveStroke, neatShape, pathPoints, strokeAt } from './geometry';
 import { SceneArt } from './scenes';
 import { ShapeView } from './shapes';
 import { CANVAS_H, CANVAS_W, pointsToPath, type Point, type Sticker, type Stroke, type StoryPage } from './types';
@@ -20,7 +21,9 @@ export const MIN_STICKER_SCALE = 0.3;
 export const MAX_STICKER_SCALE = 4;
 export const clampScale = (scale: number) => Math.max(MIN_STICKER_SCALE, Math.min(MAX_STICKER_SCALE, scale));
 
-export type Brush = { color: string; width: number; erase: boolean };
+export type DrawTool = 'pen' | 'eraser' | 'fill' | 'select';
+/** `neat` turns wobbly circles, squares, triangles and lines into tidy ones. */
+export type Brush = { color: string; width: number; tool: DrawTool; neat: boolean };
 
 type Props = {
   page: StoryPage;
@@ -32,11 +35,17 @@ type Props = {
   onSelectSticker?: (id: string | null) => void;
   onMoveSticker?: (id: string, x: number, y: number) => void;
   onResizeSticker?: (id: string, scale: number) => void;
+  /** Paint bucket tap, in page units. */
+  onFill?: (point: Point) => void;
+  selectedStroke?: number | null;
+  onSelectStroke?: (index: number | null) => void;
+  onMoveStroke?: (index: number, dx: number, dy: number) => void;
 };
 
 const hasPicture = (page: StoryPage) => !!page.photo || !!page.scene;
 
 function StrokePath({ stroke, color }: { stroke: Stroke; color: string }) {
+  if (stroke.fill) return <Path d={stroke.d} fill={color} stroke="none" />;
   return <Path d={stroke.d} stroke={color} strokeWidth={stroke.width} strokeLinecap="round" strokeLinejoin="round" fill="none" />;
 }
 
@@ -109,7 +118,21 @@ class ResizeGesture {
 const touchDistance = (touches: readonly Touch[]) =>
   Math.hypot(touches[0].pageX - touches[1].pageX, touches[0].pageY - touches[1].pageY);
 
-export function PageCanvas({ page, width, mode = 'view', brush, onStroke, selectedSticker, onSelectSticker, onMoveSticker, onResizeSticker }: Props) {
+export function PageCanvas({
+  page,
+  width,
+  mode = 'view',
+  brush,
+  onStroke,
+  selectedSticker,
+  onSelectSticker,
+  onMoveSticker,
+  onResizeSticker,
+  onFill,
+  selectedStroke = null,
+  onSelectStroke,
+  onMoveStroke,
+}: Props) {
   const height = (width * CANVAS_H) / CANVAS_W;
   const k = width / CANVAS_W; // screen pixels per canvas unit
   const picture = hasPicture(page);
@@ -118,15 +141,19 @@ export function PageCanvas({ page, width, mode = 'view', brush, onStroke, select
   const [live] = useState(() => ({ points: [] as Point[] }));
   // A sticker's size while it is being pinched or dragged by its handle, before it is saved.
   const [liveScale, setLiveScale] = useState<{ id: string; scale: number } | null>(null);
+  // How far the chosen line has been dragged so far, in page units.
+  const [strokeDrag, setStrokeDrag] = useState<{ dx: number; dy: number } | null>(null);
 
   const drawResponder = useMemo(() => {
     const toCanvas = (e: GestureResponderEvent): Point => ({
       x: Math.max(0, Math.min(CANVAS_W, e.nativeEvent.locationX / k)),
       y: Math.max(0, Math.min(CANVAS_H, e.nativeEvent.locationY / k)),
     });
+    const tool = brush?.tool ?? 'pen';
     const finish = () => {
-      if (live.points.length > 0 && brush) {
-        onStroke?.({ d: pointsToPath(live.points), color: brush.color, width: brush.width, erase: brush.erase || undefined });
+      if (live.points.length > 0 && brush && (tool === 'pen' || tool === 'eraser')) {
+        const neat = tool === 'pen' && brush.neat ? neatShape(live.points) : null;
+        onStroke?.({ d: neat ?? pointsToPath(live.points), color: brush.color, width: brush.width, erase: tool === 'eraser' || undefined });
       }
       live.points.splice(0);
       setCurrent(null);
@@ -136,17 +163,45 @@ export function PageCanvas({ page, width, mode = 'view', brush, onStroke, select
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (e) => {
-        live.points.splice(0, live.points.length, toCanvas(e));
-        setCurrent(pointsToPath(live.points));
+        const p = toCanvas(e);
+        live.points.splice(0, live.points.length, p);
+        if (tool === 'select') {
+          // Fingers are wide: be generous about what counts as touching a line.
+          onSelectStroke?.(strokeAt(page.strokes, p, 6 + 10 / k));
+          setStrokeDrag(null);
+        } else if (tool !== 'fill') {
+          setCurrent(pointsToPath(live.points));
+        }
       },
       onPanResponderMove: (e) => {
+        if (tool === 'select') {
+          // Measured from where the finger started, so it stays right even if the page re-renders mid-drag.
+          const p = toCanvas(e);
+          const start = live.points[0];
+          if (start) live.points.splice(1, 1, p);
+          if (start) setStrokeDrag({ dx: p.x - start.x, dy: p.y - start.y });
+          return;
+        }
+        if (tool === 'fill') return;
         live.points.push(toCanvas(e));
         setCurrent(pointsToPath(live.points));
       },
-      onPanResponderRelease: finish,
-      onPanResponderTerminate: finish,
+      onPanResponderRelease: () => {
+        const [start, end] = live.points;
+        if (tool === 'fill' && start) onFill?.(start);
+        if (tool === 'select' && start) {
+          const index = strokeAt(page.strokes, start, 6 + 10 / k);
+          if (index !== null && end && Math.abs(end.x - start.x) + Math.abs(end.y - start.y) > 2) onMoveStroke?.(index, end.x - start.x, end.y - start.y);
+          setStrokeDrag(null);
+        }
+        finish();
+      },
+      onPanResponderTerminate: () => {
+        setStrokeDrag(null);
+        finish();
+      },
     });
-  }, [k, brush, onStroke, live]);
+  }, [k, brush, onStroke, live, page.strokes, onFill, onSelectStroke, onMoveStroke]);
 
   // Two fingers anywhere on the page resize the chosen sticker; a tap on empty page lets it go.
   const selected = page.stickers.find((st) => st.id === selectedSticker);
@@ -175,8 +230,15 @@ export function PageCanvas({ page, width, mode = 'view', brush, onStroke, select
     });
   }, [selected, onResizeSticker, onSelectSticker, pinch]);
 
-  const eraserPreview = current && brush?.erase && picture;
-  const strokes = eraserPreview ? [...page.strokes, { d: current, color: '#000', width: brush.width, erase: true }] : page.strokes;
+  const erasing = brush?.tool === 'eraser';
+  const eraserPreview = current && erasing && picture;
+  let strokes = eraserPreview ? [...page.strokes, { d: current, color: '#000', width: brush.width, erase: true }] : page.strokes;
+  // The chosen line (and its paint) follows the finger while it is dragged.
+  const chosen = mode === 'draw' && brush?.tool === 'select' && selectedStroke !== null ? page.strokes[selectedStroke] : undefined;
+  if (chosen && strokeDrag) {
+    strokes = strokes.map((st, i) => (i === selectedStroke || (chosen.id && st.of === chosen.id) ? moveStroke(st, strokeDrag.dx, strokeDrag.dy) : st));
+  }
+  const chosenBox = chosen ? boundsOf(pathPoints(strokes[selectedStroke as number].d)) : null;
 
   return (
     <View style={[s.canvas, { width, height, backgroundColor: page.bg }]}>
@@ -184,10 +246,23 @@ export function PageCanvas({ page, width, mode = 'view', brush, onStroke, select
       <Svg width={width} height={height} viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`} pointerEvents="none">
         {!page.photo && page.scene && <SceneArt scene={page.scene} />}
         <StrokeLayer strokes={strokes} bg={page.bg} picture={picture} maskId={`erase-${page.id}`} />
+        {chosenBox && (
+          <Rect
+            x={chosenBox.x - 6}
+            y={chosenBox.y - 6}
+            width={chosenBox.w + 12}
+            height={chosenBox.h + 12}
+            rx={6}
+            fill="rgba(123,92,255,0.08)"
+            stroke="#7B5CFF"
+            strokeWidth={1.5}
+            strokeDasharray="5 4"
+          />
+        )}
         {current && brush && !eraserPreview && (
           <Path
             d={current}
-            stroke={brush.erase ? page.bg : brush.color}
+            stroke={erasing ? page.bg : brush.color}
             strokeWidth={brush.width}
             strokeLinecap="round"
             strokeLinejoin="round"

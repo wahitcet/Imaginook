@@ -16,6 +16,12 @@ export type Stroke = {
   width: number;
   /** Eraser strokes are painted in the page's background color, whatever it is changed to later. */
   erase?: boolean;
+  /** Paint-bucket color inside a closed outline: `d` is the outline's closed path, filled instead of traced. */
+  fill?: boolean;
+  /** Set on an outline once it is filled, so moving or deleting it takes its fill along. */
+  id?: string;
+  /** For a fill: the id of the outline it belongs to. */
+  of?: string;
 };
 
 export type StickerContent =

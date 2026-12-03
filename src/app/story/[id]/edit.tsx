@@ -13,7 +13,8 @@ import { useAppStore } from '@/store/AppStore';
 import { useStoryStore } from '@/store/StoryStore';
 import { useSongStore } from '@/store/SongStore';
 import { deleteAudioFile } from '@/stories/files';
-import { PageCanvas, clampScale, type Brush } from '@/stories/PageCanvas';
+import { boundsOf, moveStroke, outlineAround, pathPoints, scaleStroke } from '@/stories/geometry';
+import { PageCanvas, clampScale, type Brush, type DrawTool } from '@/stories/PageCanvas';
 import { pickPhoto, type PhotoSource } from '@/stories/photos';
 import { Recorder } from '@/stories/Recorder';
 import { SCENE_BASE, SceneArt } from '@/stories/scenes';
@@ -35,6 +36,7 @@ import {
   type StickerContent,
   type Story,
   type StoryPage,
+  type Point,
   type Stroke,
 } from '@/stories/types';
 import { colors, fonts, radius, shadow } from '@/theme';
@@ -43,6 +45,14 @@ type Mode = 'draw' | 'sticker' | 'write' | 'song';
 type Snapshot = { index: number; page: StoryPage };
 
 const MAX_UNDO = 40;
+
+/** Changes a line together with the paint inside it, so a shape always moves as one. */
+function withPaint(strokes: Stroke[], i: number, fn: (st: Stroke) => Stroke): Stroke[] {
+  // Grabbing the paint means grabbing its shape.
+  const own = strokes[i];
+  const id = own?.fill ? own.of : own?.id;
+  return strokes.map((st) => ((id && (st.id === id || st.of === id)) || st === own ? fn(st) : st));
+}
 
 /** The guiding question for each page, and the story card it relates to. */
 function promptFor(index: number, story: Story): { key: TranslationKey; card?: CardKind } {
@@ -63,7 +73,9 @@ export default function StoryEditor() {
 
   const [pageIndex, setPageIndex] = useState(0);
   const [mode, setMode] = useState<Mode>('draw');
-  const [brush, setBrush] = useState<Brush>({ color: INK_COLORS[0], width: BRUSH_SIZES[1], erase: false });
+  const [brush, setBrush] = useState<Brush>({ color: INK_COLORS[0], width: BRUSH_SIZES[1], tool: 'pen', neat: false });
+  const [selectedStroke, setSelectedStroke] = useState<number | null>(null);
+  const [future, setFuture] = useState<Snapshot[]>([]);
   const [showBg, setShowBg] = useState(false);
   const [selectedSticker, setSelectedSticker] = useState<string | null>(null);
   const [history, setHistory] = useState<Snapshot[]>([]);
@@ -77,7 +89,10 @@ export default function StoryEditor() {
   const changePage = useCallback(
     (fn: (p: StoryPage) => StoryPage, remember = true) => {
       if (!story || !page) return;
-      if (remember) setHistory((h) => [...h.slice(-(MAX_UNDO - 1)), { index, page }]);
+      if (remember) {
+        setHistory((h) => [...h.slice(-(MAX_UNDO - 1)), { index, page }]);
+        setFuture([]);
+      }
       updateStory(story.id, (s) => ({ ...s, pages: s.pages.map((p, i) => (i === index ? fn(p) : p)) }));
     },
     [story, page, index, updateStory],
@@ -96,6 +111,44 @@ export default function StoryEditor() {
     [changePage],
   );
 
+  const onMoveStroke = useCallback(
+    (i: number, dx: number, dy: number) => changePage((p) => ({ ...p, strokes: withPaint(p.strokes, i, (st) => moveStroke(st, dx, dy)) })),
+    [changePage],
+  );
+
+  /** Tapping a fill picks the outline it belongs to, so the shape moves as one. */
+  const onSelectStroke = useCallback(
+    (i: number | null) => {
+      const st = i === null ? undefined : page?.strokes[i];
+      const outline = st?.fill && st.of ? (page?.strokes.findIndex((o) => o.id === st.of) ?? -1) : -1;
+      setSelectedStroke(outline >= 0 ? outline : i);
+    },
+    [page],
+  );
+
+  const onFill = useCallback(
+    (point: Point) => {
+      if (!page) return;
+      const i = outlineAround(page.strokes, point);
+      if (i === null) {
+        // Outside every shape: paint the page itself (a photo or scene stays as it is).
+        if (!page.photo && !page.scene) changePage((p) => ({ ...p, bg: brush.color }));
+        return;
+      }
+      changePage((p) => {
+        const outline = p.strokes[i];
+        const id = outline.id ?? newId();
+        const d = /z\s*$/i.test(outline.d) ? outline.d : `${outline.d} Z`;
+        // A new color replaces the old paint; the paint sits just under its outline.
+        const rest = p.strokes.map((st, j) => (j === i ? { ...st, id } : st)).filter((st) => !(st.fill && st.of === id));
+        const at = rest.findIndex((st) => st.id === id);
+        return { ...p, strokes: [...rest.slice(0, at), { d, color: brush.color, width: 0, fill: true, of: id }, ...rest.slice(at)] };
+      });
+      setSelectedStroke(null);
+    },
+    [page, changePage, brush.color],
+  );
+
   if (!story || !page) return <Redirect href="/stories" />;
 
   const canvasWidth = Math.min(screenWidth - 32, 520);
@@ -103,14 +156,60 @@ export default function StoryEditor() {
   const goTo = (next: number) => {
     setPageIndex(next);
     setSelectedSticker(null);
+    setSelectedStroke(null);
   };
 
   const undo = () => {
     const last = history[history.length - 1];
     if (!last) return;
     setHistory((h) => h.slice(0, -1));
+    setFuture((f) => [...f, { index: last.index, page: story.pages[last.index] }]);
     updateStory(story.id, (s) => ({ ...s, pages: s.pages.map((p, i) => (i === last.index ? last.page : p)) }));
     goTo(last.index);
+  };
+
+  const redo = () => {
+    const next = future[future.length - 1];
+    if (!next) return;
+    setFuture((f) => f.slice(0, -1));
+    setHistory((h) => [...h, { index: next.index, page: story.pages[next.index] }]);
+    updateStory(story.id, (s) => ({ ...s, pages: s.pages.map((p, i) => (i === next.index ? next.page : p)) }));
+    goTo(next.index);
+  };
+
+  const clearDrawing = () => {
+    if (page.strokes.length === 0) return;
+    changePage((p) => ({ ...p, strokes: [] }));
+    setSelectedStroke(null);
+  };
+
+  const chooseTool = (tool: DrawTool) => {
+    setBrush({ ...brush, tool });
+    setSelectedStroke(null);
+  };
+
+  const chosenStroke = brush.tool === 'select' && selectedStroke !== null ? page.strokes[selectedStroke] : undefined;
+
+  const scaleChosen = (factor: number) => {
+    if (!chosenStroke || selectedStroke === null) return;
+    const box = boundsOf(pathPoints(chosenStroke.d));
+    const center = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+    changePage((p) => ({ ...p, strokes: withPaint(p.strokes, selectedStroke, (st) => scaleStroke(st, center, factor)) }));
+  };
+
+  const deleteChosen = () => {
+    if (!chosenStroke || selectedStroke === null) return;
+    const id = chosenStroke.id;
+    changePage((p) => ({ ...p, strokes: p.strokes.filter((st, j) => j !== selectedStroke && !(id && st.of === id)) }));
+    setSelectedStroke(null);
+  };
+
+  const pickColor = (color: string) => {
+    setBrush({ ...brush, color });
+    // With a line chosen, a color tap repaints that line.
+    if (chosenStroke && selectedStroke !== null) {
+      changePage((p) => ({ ...p, strokes: p.strokes.map((st, j) => (j === selectedStroke ? { ...st, color } : st)) }));
+    }
   };
 
   const addPage = () => {
@@ -241,6 +340,10 @@ export default function StoryEditor() {
             onSelectSticker={setSelectedSticker}
             onMoveSticker={onMoveSticker}
             onResizeSticker={onResizeSticker}
+            onFill={onFill}
+            selectedStroke={selectedStroke}
+            onSelectStroke={onSelectStroke}
+            onMoveStroke={onMoveStroke}
           />
         </View>
 
@@ -257,6 +360,7 @@ export default function StoryEditor() {
               onPress={() => {
                 setMode(key);
                 setSelectedSticker(null);
+                setSelectedStroke(null);
               }}
               style={[s.mode, mode === key && s.modeActive]}
             >
@@ -270,35 +374,101 @@ export default function StoryEditor() {
         <ScrollView style={s.flex} contentContainerStyle={s.panel} keyboardShouldPersistTaps="handled">
           {mode === 'draw' && (
             <>
-              <View style={s.swatches}>
-                {INK_COLORS.map((c) => (
-                  <Pressable
-                    key={c}
-                    onPress={() => setBrush({ ...brush, color: c, erase: false })}
-                    style={[s.swatch, { backgroundColor: c }, !brush.erase && brush.color === c && s.swatchSelected]}
-                    accessibilityRole="button"
-                  />
-                ))}
-              </View>
               <View style={s.toolRow}>
-                {BRUSH_SIZES.map((size) => (
+                {(
+                  [
+                    ['pen', '✏️', 'editor.pen'],
+                    ['eraser', '🧽', 'editor.eraser'],
+                    ['fill', '🪣', 'editor.bucket'],
+                    ['select', '👆', 'editor.select'],
+                  ] as const
+                ).map(([tool, emoji, label]) => (
                   <Pressable
-                    key={size}
-                    onPress={() => setBrush({ ...brush, width: size })}
-                    style={[s.tool, brush.width === size && s.toolActive]}
+                    key={tool}
+                    onPress={() => chooseTool(tool)}
+                    style={[s.toolChip, brush.tool === tool && s.toolChipActive]}
                     accessibilityRole="button"
+                    accessibilityState={{ selected: brush.tool === tool }}
                   >
-                    <View style={{ width: size + 4, height: size + 4, borderRadius: size, backgroundColor: brush.erase ? colors.inkSoft : brush.color, borderWidth: 1, borderColor: colors.line }} />
+                    <Text style={s.toolChipEmoji}>{emoji}</Text>
+                    <Text style={[s.toolChipText, brush.tool === tool && s.toolChipTextActive]}>{t(label)}</Text>
                   </Pressable>
                 ))}
-                <Pressable onPress={() => setBrush({ ...brush, erase: !brush.erase })} style={[s.tool, brush.erase && s.toolActive]} accessibilityLabel={t('editor.eraser')}>
-                  <Text style={s.toolEmoji}>🧽</Text>
+              </View>
+              {brush.tool === 'fill' && <Text style={s.hint}>{t('editor.fillHint')}</Text>}
+              {brush.tool === 'select' && <Text style={s.hint}>{t(chosenStroke ? 'editor.selectedHint' : 'editor.selectHint')}</Text>}
+              {chosenStroke && (
+                <View style={s.toolRow}>
+                  <TextButton label={`➖ ${t('editor.smaller')}`} onPress={() => scaleChosen(1 / 1.2)} />
+                  <TextButton label={`➕ ${t('editor.bigger')}`} onPress={() => scaleChosen(1.2)} />
+                  <TextButton label="🗑️" onPress={deleteChosen} />
+                </View>
+              )}
+              {brush.tool !== 'eraser' && (
+                <View style={s.swatches}>
+                  {INK_COLORS.map((c) => (
+                    <Pressable
+                      key={c}
+                      onPress={() => pickColor(c)}
+                      style={[s.swatch, { backgroundColor: c }, (chosenStroke ? chosenStroke.color === c : brush.color === c) && s.swatchSelected]}
+                      accessibilityRole="button"
+                    />
+                  ))}
+                </View>
+              )}
+              {(brush.tool === 'pen' || brush.tool === 'eraser') && (
+                <View style={s.toolRow}>
+                  {BRUSH_SIZES.map((size) => (
+                    <Pressable
+                      key={size}
+                      onPress={() => setBrush({ ...brush, width: size })}
+                      style={[s.tool, brush.width === size && s.toolActive]}
+                      accessibilityRole="button"
+                    >
+                      <View
+                        style={{
+                          width: size + 4,
+                          height: size + 4,
+                          borderRadius: size,
+                          backgroundColor: brush.tool === 'eraser' ? colors.inkSoft : brush.color,
+                          borderWidth: 1,
+                          borderColor: colors.line,
+                        }}
+                      />
+                    </Pressable>
+                  ))}
+                  {brush.tool === 'pen' && (
+                    <Pressable
+                      onPress={() => setBrush({ ...brush, neat: !brush.neat })}
+                      style={[s.tool, s.neatTool, brush.neat && s.toolActive]}
+                      accessibilityRole="switch"
+                      accessibilityState={{ checked: brush.neat }}
+                      accessibilityLabel={t('editor.neat')}
+                    >
+                      <Text style={s.toolEmoji}>📐</Text>
+                      <Text style={[s.neatText, brush.neat && s.neatTextOn]}>{t(brush.neat ? 'editor.neatOn' : 'editor.neatOff')}</Text>
+                    </Pressable>
+                  )}
+                </View>
+              )}
+              {brush.tool === 'pen' && brush.neat && <Text style={s.hint}>{t('editor.neatHint')}</Text>}
+              <View style={s.toolRow}>
+                <Pressable onPress={undo} disabled={history.length === 0} style={[s.tool, history.length === 0 && s.toolOff]} accessibilityLabel={t('lab.undo')}>
+                  <Text style={s.toolEmoji}>↩️</Text>
+                </Pressable>
+                <Pressable onPress={redo} disabled={future.length === 0} style={[s.tool, future.length === 0 && s.toolOff]} accessibilityLabel={t('editor.redo')}>
+                  <Text style={s.toolEmoji}>↪️</Text>
+                </Pressable>
+                <Pressable
+                  onPress={clearDrawing}
+                  disabled={page.strokes.length === 0}
+                  style={[s.tool, page.strokes.length === 0 && s.toolOff]}
+                  accessibilityLabel={t('editor.clear')}
+                >
+                  <Text style={s.toolEmoji}>🧹</Text>
                 </Pressable>
                 <Pressable onPress={() => setShowBg(!showBg)} style={[s.tool, showBg && s.toolActive]} accessibilityLabel={t('editor.background')}>
                   <Text style={s.toolEmoji}>🖼️</Text>
-                </Pressable>
-                <Pressable onPress={undo} disabled={history.length === 0} style={[s.tool, history.length === 0 && s.toolOff]} accessibilityLabel={t('lab.undo')}>
-                  <Text style={s.toolEmoji}>↩️</Text>
                 </Pressable>
               </View>
               {showBg && (
@@ -519,6 +689,14 @@ const s = StyleSheet.create({
   },
   toolActive: { borderColor: colors.primary, backgroundColor: '#F1ECFF' },
   toolOff: { opacity: 0.35 },
+  toolChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, height: 46, borderRadius: 16, backgroundColor: colors.card, borderWidth: 3, borderColor: colors.line },
+  toolChipActive: { borderColor: colors.primary, backgroundColor: '#F1ECFF' },
+  toolChipEmoji: { fontSize: 20 },
+  toolChipText: { fontSize: 15, fontFamily: fonts.bold, color: colors.ink },
+  toolChipTextActive: { color: colors.primary },
+  neatTool: { width: 'auto', flexDirection: 'row', gap: 4, paddingHorizontal: 10 },
+  neatText: { fontSize: 14, fontFamily: fonts.bold, color: colors.inkSoft },
+  neatTextOn: { color: colors.primary },
   toolEmoji: { fontSize: 24 },
   hint: { fontSize: 16, fontFamily: fonts.semibold, color: colors.inkSoft },
   trayTitle: { fontSize: 17, fontFamily: fonts.bold, color: colors.ink },

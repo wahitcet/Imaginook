@@ -372,6 +372,18 @@ export const tr = {
   'scene.night': 'Gece',
   'scene.snow': 'Kar',
   'scene.desert': 'Çöl',
+  'editor.pen': 'Kalem',
+  'editor.bucket': 'Boya',
+  'editor.select': 'Seç',
+  'editor.fillHint': 'Kapalı bir şeklin içine dokun, seçtiğin renkle doldurayım. Boş bir yere dokunursan sayfanın rengi değişir.',
+  'editor.selectHint': 'Bir çizgiye dokun, sonra sürükleyerek taşı.',
+  'editor.selectedHint': 'Sürükleyip taşı, büyüt, küçült ya da yeni bir renk seç.',
+  'editor.neat': 'Düzgün şekil',
+  'editor.neatOn': 'Düzgün şekil: açık',
+  'editor.neatOff': 'Düzgün şekil',
+  'editor.neatHint': 'Yamuk çizdiğin daire, kare, üçgen ve çizgiler parmağını kaldırınca düzgün olur.',
+  'editor.redo': 'İleri al',
+  'editor.clear': 'Çizimi temizle',
 } as const;
 
 export type TranslationKey = keyof typeof tr;
