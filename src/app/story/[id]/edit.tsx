@@ -3,9 +3,7 @@ import { useCallback, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 
 import { Screen } from '@/components/ui';
-import { CreatureView } from '@/creatures/CreatureView';
 import { newId } from '@/creatures/types';
-import type { TranslationKey } from '@/i18n';
 import Svg from 'react-native-svg';
 
 import { STICKER_PACK_IDS, STICKER_PACKS, stickerRewardId } from '@/rewards/catalog';
@@ -16,6 +14,8 @@ import { deleteAudioFile } from '@/stories/files';
 import { boundsOf, moveStroke, outlineAround, pathPoints, scaleStroke } from '@/stories/geometry';
 import { PageCanvas, clampScale, type Brush, type DrawTool } from '@/stories/PageCanvas';
 import { pickPhoto, type PhotoSource } from '@/stories/photos';
+import { PageTip, ReadyCheck, StoryPath } from '@/stories/Guidance';
+import { HowToDraw } from '@/stories/HowToDraw';
 import { Recorder } from '@/stories/Recorder';
 import { SCENE_BASE, SceneArt } from '@/stories/scenes';
 import { SongPicker } from '@/stories/SongPicker';
@@ -24,24 +24,20 @@ import {
   BRUSH_SIZES,
   CANVAS_H,
   CANVAS_W,
-  CARD_EMOJI,
-  CARD_STYLE,
   INK_COLORS,
   MAX_PAGES,
   PAGE_BGS,
   SCENES,
   newPage,
-  type CardKind,
   type Sticker,
   type StickerContent,
-  type Story,
   type StoryPage,
   type Point,
   type Stroke,
 } from '@/stories/types';
 import { colors, fonts, radius, shadow } from '@/theme';
 
-type Mode = 'draw' | 'sticker' | 'write' | 'song';
+type Mode = 'draw' | 'sticker' | 'write' | 'song' | 'check';
 type Snapshot = { index: number; page: StoryPage };
 
 const MAX_UNDO = 40;
@@ -52,15 +48,6 @@ function withPaint(strokes: Stroke[], i: number, fn: (st: Stroke) => Stroke): St
   const own = strokes[i];
   const id = own?.fill ? own.of : own?.id;
   return strokes.map((st) => ((id && (st.id === id || st.of === id)) || st === own ? fn(st) : st));
-}
-
-/** The guiding question for each page, and the story card it relates to. */
-function promptFor(index: number, story: Story): { key: TranslationKey; card?: CardKind } {
-  if (index === 0) return { key: 'prompt.start', card: 'place' };
-  if (index === 1) return { key: 'prompt.twist', card: 'twist' };
-  if (index === 2) return { key: 'prompt.item', card: 'item' };
-  if (index === 3 || index === story.pages.length - 1) return { key: 'prompt.end' };
-  return { key: 'prompt.more' };
 }
 
 export default function StoryEditor() {
@@ -76,6 +63,8 @@ export default function StoryEditor() {
   const [brush, setBrush] = useState<Brush>({ color: INK_COLORS[0], width: BRUSH_SIZES[1], tool: 'pen', neat: false });
   const [selectedStroke, setSelectedStroke] = useState<number | null>(null);
   const [future, setFuture] = useState<Snapshot[]>([]);
+  const [showTips, setShowTips] = useState(true);
+  const [showHow, setShowHow] = useState(false);
   const [showBg, setShowBg] = useState(false);
   const [selectedSticker, setSelectedSticker] = useState<string | null>(null);
   const [history, setHistory] = useState<Snapshot[]>([]);
@@ -293,7 +282,6 @@ export default function StoryEditor() {
     setSelectedSticker(null);
   };
 
-  const prompt = promptFor(index, story);
   const isLast = index === story.pages.length - 1;
 
   return (
@@ -311,7 +299,17 @@ export default function StoryEditor() {
             }}
             color={mode === 'song' || story.song ? colors.pink : colors.card}
           />
-          <RoundButton emoji="📖" label={t('editor.read')} onPress={() => router.push(`/story/${story.id}/read`)} color={colors.sun} />
+          <RoundButton
+            emoji="📖"
+            label={t('editor.read')}
+            onPress={() => {
+              // First a friendly "is my book ready?" check, which has its own read button.
+              setMode(mode === 'check' ? 'draw' : 'check');
+              setSelectedSticker(null);
+              setSelectedStroke(null);
+            }}
+            color={colors.sun}
+          />
         </View>
       }
     >
@@ -328,6 +326,10 @@ export default function StoryEditor() {
           {!isLast && <RoundButton emoji="➕" label={t('editor.addPage')} onPress={addPage} color={colors.mint} />}
           {story.pages.length > 1 && <RoundButton emoji="✂️" label={t('editor.deletePage')} onPress={deletePage} />}
         </View>
+
+        {showTips && (mode === 'draw' || mode === 'sticker' || mode === 'write') && (
+          <PageTip key={page.id} story={story} index={index} onClose={() => setShowTips(false)} />
+        )}
 
         <View style={s.canvasFrame}>
           <PageCanvas
@@ -471,6 +473,10 @@ export default function StoryEditor() {
                   <Text style={s.toolEmoji}>🖼️</Text>
                 </Pressable>
               </View>
+              <Pressable onPress={() => setShowHow(!showHow)} style={({ pressed }) => [s.howButton, showHow && s.howButtonOn, pressed && s.pressed]} accessibilityRole="button">
+                <Text style={s.howButtonText}>✏️ {t('how.open')}</Text>
+              </Pressable>
+              {showHow && <HowToDraw color={brush.color} />}
               {showBg && (
                 <>
                   <Text style={s.trayTitle}>{t('editor.colors')}</Text>
@@ -578,17 +584,7 @@ export default function StoryEditor() {
 
           {mode === 'write' && (
             <>
-              <View style={s.promptRow}>
-                <CreatureView look={story.hero.look} size={64} />
-                <View style={s.prompt}>
-                  <Text style={s.promptText}>{t(prompt.key, { name: story.hero.name })}</Text>
-                  {prompt.card && (
-                    <Text style={[s.cardChip, { backgroundColor: CARD_STYLE[prompt.card].color }]}>
-                      {CARD_EMOJI[story[prompt.card]]} {t(`card.${prompt.card}.${story[prompt.card]}` as TranslationKey)}
-                    </Text>
-                  )}
-                </View>
-              </View>
+              <StoryPath key={`path-${page.id}`} story={story} index={index} />
               <TextInput
                 value={page.text}
                 onChangeText={(text) => changePage((p) => ({ ...p, text }), false)}
@@ -601,6 +597,17 @@ export default function StoryEditor() {
               <Text style={s.trayTitle}>{t('editor.orVoice')}</Text>
               <Recorder key={page.id} uri={page.audio} onChange={(audio) => changePage((p) => ({ ...p, audio }), false)} />
             </>
+          )}
+
+          {mode === 'check' && (
+            <ReadyCheck
+              story={story}
+              onGoTo={(p, item) => {
+                goTo(p);
+                setMode(item === 'words' ? 'write' : 'draw');
+              }}
+              onRead={() => router.push(`/story/${story.id}/read`)}
+            />
           )}
 
           {mode === 'song' && (
@@ -706,14 +713,13 @@ const s = StyleSheet.create({
   sceneName: { fontSize: 13, fontFamily: fonts.bold, color: colors.ink },
   spaced: { marginTop: 8 },
   bubbleInput: { backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 3, borderColor: colors.primary, paddingHorizontal: 14, paddingVertical: 10, fontSize: 19, fontFamily: fonts.bold, color: colors.ink },
+  howButton: { alignSelf: 'flex-start', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.line },
+  howButtonOn: { borderColor: colors.primary, backgroundColor: '#F1ECFF' },
+  howButtonText: { fontSize: 15, fontFamily: fonts.bold, color: colors.ink },
   morePacks: { alignSelf: 'flex-start', backgroundColor: colors.sun, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10 },
   morePacksText: { fontSize: 15, fontFamily: fonts.bold, color: colors.ink },
   textButton: { paddingHorizontal: 14, height: 50, borderRadius: 16, backgroundColor: colors.card, justifyContent: 'center', borderWidth: 3, borderColor: colors.line },
   textButtonLabel: { fontSize: 16, fontFamily: fonts.bold, color: colors.ink },
-  promptRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  prompt: { flex: 1, backgroundColor: colors.card, borderRadius: radius.md, padding: 12, gap: 6, ...shadow },
-  promptText: { fontSize: 17, fontFamily: fonts.bold, color: colors.ink },
-  cardChip: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, fontSize: 14, fontFamily: fonts.bold, color: colors.ink, overflow: 'hidden' },
   textInput: {
     minHeight: 110,
     backgroundColor: colors.card,
