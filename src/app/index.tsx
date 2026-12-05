@@ -11,7 +11,7 @@ import { useAppStore } from '@/store/AppStore';
 import { colors, radius, shadow, fonts } from '@/theme';
 import { useFirstVisitTour, useTourContext } from '@/tour/TourProvider';
 
-type Section = { key: TranslationKey; tour: string; emoji: string; color: string; href?: '/lab' | '/stories' | '/songs' | '/quests' | '/code' };
+type Section = { key: TranslationKey; tour: string; emoji: string; color: string; href?: '/lab' | '/stories' | '/songs' | '/quests' | '/code' | '/arcade' };
 
 const SECTIONS: Section[] = [
   { key: 'section.lab', tour: 'home.lab', emoji: '🧪', color: colors.mint, href: '/lab' },
@@ -19,6 +19,7 @@ const SECTIONS: Section[] = [
   { key: 'section.sound', tour: 'home.sound', emoji: '🎵', color: colors.coral, href: '/songs' },
   { key: 'section.quest', tour: 'home.quest', emoji: '⭐', color: colors.sun, href: '/quests' },
   { key: 'section.code', tour: 'home.code', emoji: '🤖', color: '#B39DFF', href: '/code' },
+  { key: 'section.arcade', tour: 'home.arcade', emoji: '🕹️', color: '#FF9F43', href: '/arcade' },
 ];
 
 const LOGO_COLORS = [colors.primary, colors.coral, colors.sun, colors.mint, colors.sky, colors.pink];

@@ -23,6 +23,14 @@ type PersistedState = {
   questDays: Record<string, number>;
   /** Code Workshop lessons solved at least once. */
   codeSolved: string[];
+  /** Arcade tokens: one play each, earned by making things. */
+  tokens: number;
+  /** Creative work already paid in tokens (see creditWork), so deleting and redoing pays nothing twice. */
+  creditedWork: number;
+  /** Best arcade score per game. */
+  arcadeBest: Record<string, number>;
+  /** Stars won for new arcade records today (capped, so play never outweighs making). */
+  arcadeStars: { day: string; count: number };
 };
 
 const EMPTY: PersistedState = {
@@ -35,6 +43,10 @@ const EMPTY: PersistedState = {
   quests: { day: '', done: [] },
   questDays: {},
   codeSolved: [],
+  tokens: 3,
+  creditedWork: 0,
+  arcadeBest: {},
+  arcadeStars: { day: '', count: 0 },
 };
 
 /** Fills in fields added after a creature was saved, so old saves keep working. */
@@ -64,7 +76,16 @@ type AppStore = PersistedState & {
   clearCheer: () => void;
   /** Marks a code lesson solved; the first time pays one star. Returns whether it was new. */
   solveLesson: (lessonId: string) => boolean;
+  /** Pays one token for each new piece of creative work (the running total of made things). */
+  creditWork: (total: number) => void;
+  /** Uses one token for an arcade game; false when there are none. */
+  spendToken: () => boolean;
+  /** Records an arcade score: a new best can win a star (a few per day). */
+  finishArcade: (gameId: string, score: number, day: string) => ArcadeResult;
 };
+
+export type ArcadeResult = { best: number; record: boolean; star: boolean };
+export const ARCADE_STARS_PER_DAY = 3;
 
 export type Cheer = { id: number; stars: number; allDone: boolean };
 
@@ -153,6 +174,33 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     [state, update],
   );
 
+  const creditWork = useCallback(
+    (total: number) => update((s) => (total > s.creditedWork ? { ...s, tokens: s.tokens + (total - s.creditedWork), creditedWork: total } : s)),
+    [update],
+  );
+  const spendToken = useCallback(() => {
+    if (!state || state.tokens < 1) return false;
+    update((s) => ({ ...s, tokens: Math.max(0, s.tokens - 1) }));
+    return true;
+  }, [state, update]);
+  const finishArcade = useCallback(
+    (gameId: string, score: number, day: string): ArcadeResult => {
+      if (!state) return { best: score, record: false, star: false };
+      const old = state.arcadeBest[gameId] ?? 0;
+      const record = score > old && score > 0;
+      const used = state.arcadeStars.day === day ? state.arcadeStars.count : 0;
+      const star = record && used < ARCADE_STARS_PER_DAY;
+      if (record)
+        update((s) => ({
+          ...s,
+          arcadeBest: { ...s.arcadeBest, [gameId]: score },
+          ...(star ? { stars: s.stars + 1, starsEarned: s.starsEarned + 1, arcadeStars: { day, count: used + 1 } } : {}),
+        }));
+      return { best: Math.max(old, score), record, star };
+    },
+    [state, update],
+  );
+
   const value = useMemo<AppStore | null>(() => {
     if (!state) return null;
     const lang = state.language ?? deviceLang();
@@ -171,8 +219,25 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       cheer,
       clearCheer,
       solveLesson,
+      creditWork,
+      spendToken,
+      finishArcade,
     };
-  }, [state, saveCreature, deleteCreature, setFriend, setLanguage, unlock, completeQuests, cheer, clearCheer, solveLesson]);
+  }, [
+    state,
+    saveCreature,
+    deleteCreature,
+    setFriend,
+    setLanguage,
+    unlock,
+    completeQuests,
+    cheer,
+    clearCheer,
+    solveLesson,
+    creditWork,
+    spendToken,
+    finishArcade,
+  ]);
 
   // Render nothing until the saved data is loaded, so screens never see an empty store by mistake.
   if (!value) return null;

@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { AppStoreProvider } from '@/store/AppStore';
 import { CodeStoreProvider } from '@/store/CodeStore';
 import { QuestWatcher } from '@/quests/QuestWatcher';
+import { TokenWatcher } from '@/arcade/TokenWatcher';
 import { SongStoreProvider } from '@/store/SongStore';
 import { StoryStoreProvider } from '@/store/StoryStore';
 import { colors } from '@/theme';
@@ -28,6 +29,7 @@ export default function RootLayout() {
                 <StatusBar style="dark" />
                 <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right' }} />
                 <QuestWatcher />
+                <TokenWatcher />
                 <TourOverlay />
               </View>
             </TourProvider>

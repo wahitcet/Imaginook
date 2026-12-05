@@ -17,6 +17,7 @@ const tours = {
     { target: 'home.sound', text: 'tour.home.4' },
     { target: 'home.quest', text: 'tour.home.5' },
     { target: 'home.code', text: 'tour.home.6' },
+    { target: 'home.arcade', text: 'tour.home.arcade' },
     { target: 'home.stars', text: 'tour.home.7' },
     { text: 'tour.home.8' },
   ]),
@@ -46,6 +47,11 @@ const tours = {
     { target: 'song.canvas', text: 'tour.songEdit.2', waitFor: 'song.stroke' },
     { target: 'song.play', text: 'tour.songEdit.3', waitFor: 'song.play' },
     { target: 'song.tools', text: 'tour.songEdit.4' },
+  ]),
+  arcade: steps([
+    { target: 'arcade.tokens', text: 'tour.arcade.1' },
+    { target: 'arcade.earn', text: 'tour.arcade.2' },
+    { target: 'arcade.games', text: 'tour.arcade.3' },
   ]),
   quests: steps([
     { target: 'quests.list', text: 'tour.quests.1' },
