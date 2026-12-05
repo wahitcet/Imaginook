@@ -58,16 +58,6 @@ export type World = {
 };
 export const cellKey = (x: number, y: number) => `${x},${y}`;
 
-/** A free-play project, kept on the "My Code" shelf. */
-export type CodeProject = {
-  id: string;
-  title: string;
-  world: World;
-  scripts: Script[];
-  createdAt: number;
-  updatedAt: number;
-};
-
 /** "repeat forever" is stored as 0. */
 export const FOREVER = 0;
 
@@ -84,25 +74,4 @@ export function emptyScripts(withTap: boolean): Script[] {
   const scripts: Script[] = [{ id: newId(), event: 'start', blocks: [] }];
   if (withTap) scripts.push({ id: newId(), event: 'tap', blocks: [] });
   return scripts;
-}
-
-export function newProject(title: string): CodeProject {
-  const now = Date.now();
-  return {
-    id: newId(),
-    title,
-    world: {
-      cols: 7,
-      rows: 7,
-      start: [1, 3],
-      items: {
-        [cellKey(5, 3)]: 'star',
-        [cellKey(3, 1)]: 'apple',
-        [cellKey(3, 5)]: 'flower',
-      },
-    },
-    scripts: emptyScripts(true),
-    createdAt: now,
-    updatedAt: now,
-  };
 }

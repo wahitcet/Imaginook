@@ -1,0 +1,640 @@
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Animated, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent, type LayoutRectangle } from 'react-native';
+
+import { useLatest } from '@/components/useLatest';
+
+import { newId } from '@/creatures/types';
+import { colors, fonts, radius } from '@/theme';
+import { G_CATEGORY, G_PALETTE, type GCategory, type PaletteItem } from './blocks';
+import { BlockFace, faceColor } from './BlockFace';
+import { FieldPicker, type PickRequest } from './FieldPicker';
+import type { EditorCtx } from './labels';
+import {
+  HAT_H,
+  ROW_H,
+  findGBlock,
+  insertAt,
+  layoutScripts,
+  locExists,
+  locateBlock,
+  nearestGap,
+  removeBlockById,
+  replaceBlockById,
+  type Gap,
+  type LayoutNode,
+  type ListLoc,
+} from './layout';
+import { cloneBlock, hasBody, type GBlock, type GScript, type Hat } from './types';
+
+type Payload =
+  | { kind: 'newBlock'; block: GBlock }
+  | { kind: 'newHat'; hat: Hat }
+  /** x, y: where the block sat, so its (invisible) original stays mounted and keeps the finger. */
+  | { kind: 'moveBlock'; block: GBlock; x: number; y: number }
+  | { kind: 'moveHat'; script: GScript };
+
+type Cursor = ListLoc & { index: number };
+
+type Props = {
+  scripts: GScript[];
+  onChange: (scripts: GScript[]) => void;
+  ctx: EditorCtx;
+  /** Palette keys allowed here (the stage gets fewer). */
+  allowed: (key: string) => boolean;
+  /** Side by side (tablet) or stacked (phone). */
+  wide: boolean;
+  disabled: boolean;
+};
+
+const LONG_PRESS_MS = 220;
+const UNDO_LIMIT = 40;
+
+/** Block code editor: drag blocks from the drawer into scripts, drag them around or back to delete; or just tap to add. */
+export function CodeEditor({ scripts, onChange, ctx, allowed, wide, disabled }: Props) {
+  const { t } = ctx;
+  const [drag, setDrag] = useState<Payload | null>(null);
+  const [hover, setHover] = useState<Gap | null>(null);
+  const [overTrash, setOverTrash] = useState(false);
+  const [picked, setSelected] = useState<string | null>(null);
+  const [undoCount, setUndoCount] = useState(0);
+  const [cursor, setCursor] = useState<Cursor | null>(null);
+  const [pick, setPick] = useState<(PickRequest & { scriptId?: string; blockId?: string }) | null>(null);
+  const [category, setCategory] = useState<GCategory>('events');
+  const [scrollEnabled, setScrollEnabled] = useState(true);
+  const [ghost] = useState(() => new Animated.ValueXY());
+  const undo = useRef<GScript[][]>([]);
+
+  // Geometry, measured when a drag starts (in window coordinates).
+  const rootRef = useRef<ComponentRef<typeof View>>(null);
+  const wsRef = useRef<ComponentRef<typeof View>>(null);
+  const paletteRef = useRef<ComponentRef<typeof View>>(null);
+  const geo = useRef({ root: null as LayoutRectangle | null, ws: null as LayoutRectangle | null, palette: null as LayoutRectangle | null, scrollY: 0 });
+  const grab = useRef({ x: 24, y: 20 });
+  // The drag as it is right now: touch events can outrun React's re-render, so handlers read these, not state.
+  const dragNow = useRef<Payload | null>(null);
+  const hoverNow = useRef<Gap | null>(null);
+  const showHover = (gap: Gap | null) => {
+    const prev = hoverNow.current;
+    if (prev?.scriptId === gap?.scriptId && prev?.parentId === gap?.parentId && prev?.branch === gap?.branch && prev?.index === gap?.index) return;
+    hoverNow.current = gap;
+    setHover(gap);
+  };
+
+  const display = useMemo(() => {
+    if (drag?.kind === 'moveBlock') return removeBlockById(scripts, drag.block.id);
+    return scripts;
+  }, [scripts, drag]);
+  const layout = useMemo(() => layoutScripts(display), [display]);
+  // A selection that no longer exists (after undo) simply counts as none.
+  const selected = picked && findGBlock(scripts, picked) ? picked : null;
+
+  const commit = (next: GScript[]) => {
+    undo.current = [...undo.current, scripts].slice(-UNDO_LIMIT);
+    setUndoCount(undo.current.length);
+    onChange(next);
+  };
+
+  // ---------------------------------------------------------------- drag plumbing
+
+  const measure = () => {
+    rootRef.current?.measureInWindow((x, y, width, height) => (geo.current.root = { x, y, width, height }));
+    wsRef.current?.measureInWindow((x, y, width, height) => (geo.current.ws = { x, y, width, height }));
+    paletteRef.current?.measureInWindow((x, y, width, height) => (geo.current.palette = { x, y, width, height }));
+  };
+
+  const inside = (r: LayoutRectangle | null, x: number, y: number) => !!r && x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height;
+
+  const begin = (payload: Payload, pageX: number, pageY: number, offset: { x: number; y: number }) => {
+    measure();
+    grab.current = offset;
+    dragNow.current = payload;
+    hoverNow.current = null;
+    setDrag(payload);
+    setSelected(null);
+    setScrollEnabled(false);
+    const root = geo.current.root;
+    ghost.setValue({ x: pageX - (root?.x ?? 0) - offset.x, y: pageY - (root?.y ?? 0) - offset.y });
+  };
+
+  const move = (pageX: number, pageY: number) => {
+    const { root, ws, palette, scrollY } = geo.current;
+    ghost.setValue({ x: pageX - (root?.x ?? 0) - grab.current.x, y: pageY - (root?.y ?? 0) - grab.current.y });
+    const trash = inside(palette, pageX, pageY);
+    setOverTrash((prev) => (prev === trash ? prev : trash));
+    const kind = dragNow.current?.kind;
+    if (!ws || trash || kind === 'newHat' || kind === 'moveHat') {
+      showHover(null);
+      return;
+    }
+    const gap = nearestGap(layout.gaps, pageX - ws.x - grab.current.x + 8, pageY - ws.y + scrollY - grab.current.y + 4);
+    showHover(gap);
+  };
+
+  const end = (pageX: number, pageY: number) => {
+    const payload = dragNow.current;
+    const hover = hoverNow.current;
+    const { ws, palette } = geo.current;
+    dragNow.current = null;
+    hoverNow.current = null;
+    setDrag(null);
+    setHover(null);
+    setOverTrash(false);
+    setScrollEnabled(true);
+    if (!payload) return;
+    const trash = inside(palette, pageX, pageY);
+    const inWs = inside(ws, pageX, pageY);
+    if (payload.kind === 'moveBlock') {
+      const without = removeBlockById(scripts, payload.block.id);
+      if (trash) commit(without);
+      else if (hover) dropInto(without, hover, payload.block);
+      return;
+    }
+    if (payload.kind === 'moveHat') {
+      if (trash) commit(scripts.filter((s) => s.id !== payload.script.id));
+      return;
+    }
+    if (payload.kind === 'newHat') {
+      if (inWs) addScript(payload.hat);
+      return;
+    }
+    if (hover) dropInto(scripts, hover, payload.block);
+    else if (inWs && scripts.length === 0) commit([{ id: newId(), hat: { e: 'flag' }, blocks: [payload.block] }]);
+  };
+
+  const cancel = () => {
+    dragNow.current = null;
+    hoverNow.current = null;
+    setDrag(null);
+    setHover(null);
+    setOverTrash(false);
+    setScrollEnabled(true);
+  };
+
+  const dropInto = (base: GScript[], gap: Gap, block: GBlock) => {
+    commit(insertAt(base, gap, gap.index, block));
+    setSelected(block.id);
+    setCursor(hasBody(block) ? { scriptId: gap.scriptId, parentId: block.id, branch: 'body', index: 0 } : { ...gap, index: gap.index + 1 });
+  };
+
+  const addScript = (hat: Hat) => {
+    const script: GScript = { id: newId(), hat, blocks: [] };
+    commit([...scripts, script]);
+    setCursor({ scriptId: script.id, parentId: null, branch: 'body', index: 0 });
+  };
+
+  // ---------------------------------------------------------------- tap to add
+
+  const tapAdd = (item: PaletteItem) => {
+    if ('hat' in item) return addScript(item.hat());
+    const block = item.make();
+    let at = cursor && locExists(scripts, cursor) ? cursor : null;
+    let base = scripts;
+    if (!at) {
+      // No place chosen yet: the end of the last script, or a new "when flag" script.
+      const last = scripts[scripts.length - 1];
+      if (last) at = { scriptId: last.id, parentId: null, branch: 'body', index: last.blocks.length };
+      else {
+        const script: GScript = { id: newId(), hat: { e: 'flag' }, blocks: [] };
+        base = [script];
+        at = { scriptId: script.id, parentId: null, branch: 'body', index: 0 };
+      }
+    }
+    commit(insertAt(base, at, at.index, block));
+    setSelected(block.id);
+    setCursor(hasBody(block) ? { scriptId: at.scriptId, parentId: block.id, branch: 'body', index: 0 } : { ...at, index: at.index + 1 });
+  };
+
+  const selectBlock = (id: string) => {
+    const at = locateBlock(scripts, id);
+    setSelected(id);
+    if (at) setCursor({ ...at, index: at.index + 1 });
+  };
+
+  const deleteSelected = () => {
+    if (!selected) return;
+    const at = locateBlock(scripts, selected);
+    commit(removeBlockById(scripts, selected));
+    setSelected(null);
+    if (at) setCursor(at);
+  };
+
+  const copySelected = () => {
+    if (!selected) return;
+    const at = locateBlock(scripts, selected);
+    const block = findGBlock(scripts, selected);
+    if (!at || !block) return;
+    const copy = cloneBlock(block);
+    commit(insertAt(scripts, at, at.index + 1, copy));
+    setSelected(copy.id);
+  };
+
+  const undoLast = () => {
+    const prev = undo.current.pop();
+    setUndoCount(undo.current.length);
+    if (prev) onChange(prev);
+    setSelected(null);
+  };
+
+  const applyPatch = (patch: Record<string, unknown>) => {
+    if (!pick) return;
+    if (pick.blockId) commit(replaceBlockById(scripts, pick.blockId, (b) => ({ ...b, ...patch }) as GBlock));
+    else if (pick.scriptId) commit(scripts.map((s) => (s.id === pick.scriptId ? { ...s, hat: { ...s.hat, ...patch } as Hat } : s)));
+  };
+
+  // ---------------------------------------------------------------- render
+
+  const caret =
+    cursor && !drag
+      ? layout.gaps.find((g) => g.scriptId === cursor.scriptId && g.parentId === cursor.parentId && g.branch === cursor.branch && g.index === cursor.index)
+      : null;
+  const items = G_PALETTE.filter((p) => allowed(p.key));
+  const cats = (Object.keys(G_CATEGORY) as GCategory[]).filter((c) => items.some((i) => i.category === c));
+  const cat = cats.includes(category) ? category : cats[0];
+  const shown = items.filter((i) => i.category === cat);
+  const dragOwner = drag ? (drag.kind === 'newHat' ? drag.hat : drag.kind === 'moveHat' ? drag.script.hat : drag.block) : null;
+  const dragHandlers = { begin, move, end, cancel };
+
+  const workspace = (
+    <View style={s.wsWrap}>
+      <View style={s.toolbar}>
+        <ToolButton label="↩️" onPress={undoLast} disabled={undoCount === 0 || disabled} />
+        {selected && !disabled && (
+          <>
+            <ToolButton label={`📄 ${t('game.copy')}`} onPress={copySelected} />
+            <ToolButton label={`🗑️ ${t('common.delete')}`} onPress={deleteSelected} danger />
+          </>
+        )}
+      </View>
+      <View ref={wsRef} style={s.ws} collapsable={false}>
+        <ScrollView
+          scrollEnabled={scrollEnabled}
+          onScroll={(e) => (geo.current.scrollY = e.nativeEvent.contentOffset.y)}
+          scrollEventThrottle={32}
+          contentContainerStyle={{ height: Math.max(layout.height, 300), minWidth: '100%' }}
+        >
+          {scripts.length === 0 && !drag && <Text style={s.emptyHint}>{t('game.emptyHint')}</Text>}
+          {caret && <View pointerEvents="none" style={[s.caret, { left: caret.x, top: caret.y - 5 }]} />}
+          {hover && <View pointerEvents="none" style={[s.dropLine, { left: hover.x, top: hover.y - 5 }]} />}
+          {(drag?.kind === 'moveBlock' ? [...layout.nodes, { t: 'block' as const, block: drag.block, scriptId: '', x: drag.x, y: drag.y }] : layout.nodes).map(
+            (node) => (
+              <NodeView
+                key={nodeKey(node)}
+                node={node}
+                ctx={ctx}
+                disabled={disabled}
+                selected={node.t === 'block' && node.block.id === selected}
+                hidden={drag?.kind === 'moveBlock' && node.t === 'block' && node.block.id === drag.block.id}
+                drag={dragHandlers}
+                onSelect={selectBlock}
+                onCursor={setCursor}
+                onChip={(owner, field, ids) => setPick({ owner, field, ...ids })}
+              />
+            ),
+          )}
+        </ScrollView>
+      </View>
+    </View>
+  );
+
+  const palette = (
+    <View ref={paletteRef} collapsable={false} style={[s.palette, wide ? s.paletteWide : s.paletteNarrow, overTrash && s.paletteTrash]}>
+      {drag && (drag.kind === 'moveBlock' || drag.kind === 'moveHat') ? (
+        <View style={s.trash}>
+          <Text style={s.trashText}>🗑️ {t('game.dropToDelete')}</Text>
+        </View>
+      ) : (
+        <>
+          <ScrollView horizontal={!wide} showsHorizontalScrollIndicator={false} style={s.catsScroll} contentContainerStyle={wide ? s.catsWide : s.cats}>
+            {cats.map((c) => (
+              <Pressable
+                key={c}
+                onPress={() => setCategory(c)}
+                style={[s.cat, { borderColor: G_CATEGORY[c].color }, cat === c && { backgroundColor: G_CATEGORY[c].color }]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: cat === c }}
+              >
+                <Text style={[s.catText, cat === c && s.catTextOn]}>
+                  {G_CATEGORY[c].emoji} {t(G_CATEGORY[c].label)}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+          <ScrollView
+            horizontal={!wide}
+            style={wide ? s.flex : undefined}
+            contentContainerStyle={wide ? s.itemsWide : s.items}
+            showsHorizontalScrollIndicator={false}
+          >
+            {shown.map((item) => (
+              <PaletteBlock key={item.key} item={item} ctx={ctx} disabled={disabled} onTap={tapAdd} drag={dragHandlers} wide={wide} />
+            ))}
+          </ScrollView>
+        </>
+      )}
+    </View>
+  );
+
+  return (
+    <View ref={rootRef} collapsable={false} style={[s.root, wide && s.rootWide]}>
+      {wide ? (
+        <>
+          {palette}
+          {workspace}
+        </>
+      ) : (
+        <>
+          {workspace}
+          {palette}
+        </>
+      )}
+      {dragOwner && (
+        <Animated.View pointerEvents="none" style={[s.ghost, { transform: ghost.getTranslateTransform() }]}>
+          <BlockFace owner={dragOwner} ctx={ctx} compact />
+        </Animated.View>
+      )}
+      <FieldPicker request={pick} ctx={ctx} onPatch={applyPatch} onClose={() => setPick(null)} />
+    </View>
+  );
+}
+
+const nodeKey = (n: LayoutNode) => {
+  switch (n.t) {
+    case 'hat':
+      return `h-${n.script.id}`;
+    case 'block':
+      return `b-${n.block.id}`;
+    case 'empty':
+      return `e-${n.loc.parentId}-${n.loc.branch}`;
+    default:
+      return `${n.t}-${n.block.id}`;
+  }
+};
+
+type DragHandlers = {
+  begin: (payload: Payload, pageX: number, pageY: number, offset: { x: number; y: number }) => void;
+  move: (pageX: number, pageY: number) => void;
+  end: (pageX: number, pageY: number) => void;
+  cancel: () => void;
+};
+
+type NodeProps = {
+  node: LayoutNode;
+  ctx: EditorCtx;
+  disabled: boolean;
+  selected: boolean;
+  hidden?: boolean;
+  drag: DragHandlers;
+  onSelect: (id: string) => void;
+  onCursor: (c: Cursor) => void;
+  onChip: (owner: GBlock | Hat, field: string, ids: { scriptId?: string; blockId?: string }) => void;
+};
+
+function NodeView({ node, ctx, disabled, selected, hidden, drag, onSelect, onCursor, onChip }: NodeProps) {
+  switch (node.t) {
+    case 'hat':
+    case 'block':
+      return (
+        <DraggableFace
+          node={node}
+          ctx={ctx}
+          disabled={disabled}
+          selected={selected}
+          hidden={hidden}
+          drag={drag}
+          onSelect={onSelect}
+          onCursor={onCursor}
+          onChip={onChip}
+        />
+      );
+    case 'arm':
+      return <View pointerEvents="none" style={[s.arm, { left: node.x, top: node.y, height: node.h, backgroundColor: faceColor(node.block) }]} />;
+    case 'foot':
+      return <View pointerEvents="none" style={[s.foot, { left: node.x, top: node.y, backgroundColor: faceColor(node.block) }]} />;
+    case 'elseBar':
+      return (
+        <View pointerEvents="none" style={[s.elseBar, { left: node.x, top: node.y, backgroundColor: faceColor(node.block) }]}>
+          <Text style={s.elseText}>{ctx.t('game.else')}</Text>
+        </View>
+      );
+    case 'empty':
+      return (
+        <Pressable
+          disabled={disabled}
+          onPress={() => onCursor({ ...node.loc, index: 0 })}
+          style={[s.empty, { left: node.x, top: node.y }]}
+          accessibilityRole="button"
+        >
+          <Text style={s.emptyText}>＋ {ctx.t('code.putInside')}</Text>
+        </Pressable>
+      );
+  }
+}
+
+/** A hat or block in a script: tap selects it, a long press picks it up. */
+function DraggableFace({
+  node,
+  ctx,
+  disabled,
+  selected,
+  hidden,
+  drag,
+  onSelect,
+  onCursor,
+  onChip,
+}: NodeProps & { node: Extract<LayoutNode, { t: 'hat' | 'block' }> }) {
+  const latest = useLatest({ node, drag, onSelect, onCursor, disabled });
+  const [responder] = useState(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let dragging = false;
+    let start = { x: 0, y: 0, ox: 0, oy: 0 };
+    const clear = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => !latest.current.disabled,
+      onMoveShouldSetPanResponder: () => false,
+      onPanResponderTerminationRequest: () => !dragging,
+      onPanResponderGrant: (e: GestureResponderEvent) => {
+        dragging = false;
+        start = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, ox: e.nativeEvent.locationX, oy: e.nativeEvent.locationY };
+        clear();
+        timer = setTimeout(() => {
+          const { node: n, drag: d } = latest.current;
+          dragging = true;
+          d.begin(n.t === 'hat' ? { kind: 'moveHat', script: n.script } : { kind: 'moveBlock', block: n.block, x: n.x, y: n.y }, start.x, start.y, {
+            x: start.ox,
+            y: start.oy,
+          });
+        }, LONG_PRESS_MS);
+      },
+      onPanResponderMove: (e) => {
+        const { pageX, pageY } = e.nativeEvent;
+        if (dragging) latest.current.drag.move(pageX, pageY);
+        else if (Math.hypot(pageX - start.x, pageY - start.y) > 10) clear();
+      },
+      onPanResponderRelease: (e) => {
+        clear();
+        const { node: n, drag: d, onSelect: sel, onCursor: cur } = latest.current;
+        if (dragging) d.end(e.nativeEvent.pageX, e.nativeEvent.pageY);
+        else if (n.t === 'block') sel(n.block.id);
+        else cur({ scriptId: n.script.id, parentId: null, branch: 'body', index: 0 });
+        dragging = false;
+      },
+      onPanResponderTerminate: () => {
+        clear();
+        if (dragging) latest.current.drag.cancel();
+        dragging = false;
+      },
+    });
+  });
+
+  const owner = node.t === 'hat' ? node.script.hat : node.block;
+  const ids = node.t === 'hat' ? { scriptId: node.script.id } : { blockId: node.block.id };
+  return (
+    <View style={[s.abs, { left: node.x, top: node.y }, hidden && s.hidden]} {...responder.panHandlers}>
+      <BlockFace owner={owner} ctx={ctx} selected={selected} onChip={disabled ? undefined : (field) => onChip(owner, field, ids)} />
+    </View>
+  );
+}
+
+/** A block in the drawer: tap adds it where the cursor is; a drag carries it into the code. */
+function PaletteBlock({
+  item,
+  ctx,
+  disabled,
+  onTap,
+  drag,
+  wide,
+}: {
+  item: PaletteItem;
+  ctx: EditorCtx;
+  disabled: boolean;
+  onTap: (item: PaletteItem) => void;
+  drag: DragHandlers;
+  wide: boolean;
+}) {
+  const sample = useMemo(() => ('hat' in item ? item.hat() : item.make()), [item]);
+  const latest = useLatest({ item, drag, onTap, disabled, wide });
+  const [responder] = useState(() => {
+    let dragging = false;
+    let start = { x: 0, y: 0, ox: 0, oy: 0 };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => !latest.current.disabled,
+      onPanResponderTerminationRequest: () => !dragging,
+      onPanResponderGrant: (e) => {
+        dragging = false;
+        start = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, ox: e.nativeEvent.locationX, oy: e.nativeEvent.locationY };
+      },
+      onPanResponderMove: (e) => {
+        const { pageX, pageY } = e.nativeEvent;
+        const { item: it, drag: d } = latest.current;
+        if (!dragging) {
+          const dx = pageX - start.x;
+          const dy = pageY - start.y;
+          if (Math.hypot(dx, dy) < 7) return;
+          // In the tall side drawer, up-and-down is for scrolling; sideways picks a block up.
+          if (latest.current.wide && Math.abs(dy) > Math.abs(dx)) return;
+          dragging = true;
+          d.begin('hat' in it ? { kind: 'newHat', hat: it.hat() } : { kind: 'newBlock', block: it.make() }, start.x, start.y, { x: start.ox, y: start.oy });
+        }
+        d.move(pageX, pageY);
+      },
+      onPanResponderRelease: (e) => {
+        if (dragging) latest.current.drag.end(e.nativeEvent.pageX, e.nativeEvent.pageY);
+        else latest.current.onTap(latest.current.item);
+        dragging = false;
+      },
+      onPanResponderTerminate: () => {
+        if (dragging) latest.current.drag.cancel();
+        dragging = false;
+      },
+    });
+  });
+  return (
+    <View {...responder.panHandlers} style={[s.paletteItem, disabled && s.disabled]}>
+      <BlockFace owner={sample} ctx={ctx} compact />
+    </View>
+  );
+}
+
+function ToolButton({ label, onPress, disabled, danger }: { label: string; onPress: () => void; disabled?: boolean; danger?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [s.tool, danger && s.toolDanger, disabled && s.disabled, pressed && s.pressed]}
+      accessibilityRole="button"
+    >
+      <Text style={s.toolText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const s = StyleSheet.create({
+  root: { flex: 1 },
+  rootWide: { flexDirection: 'row' },
+  flex: { flex: 1 },
+  wsWrap: { flex: 1 },
+  ws: { flex: 1 },
+  toolbar: { flexDirection: 'row', gap: 6, paddingHorizontal: 10, paddingVertical: 6, minHeight: 50, alignItems: 'center' },
+  tool: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.line },
+  toolDanger: { borderColor: colors.coral },
+  toolText: { fontSize: 15, fontFamily: fonts.bold, color: colors.ink },
+  emptyHint: {
+    position: 'absolute',
+    top: 30,
+    left: 16,
+    right: 16,
+    fontSize: 16,
+    lineHeight: 22,
+    fontFamily: fonts.semibold,
+    color: colors.inkSoft,
+    textAlign: 'center',
+  },
+  abs: { position: 'absolute' },
+  hidden: { opacity: 0 },
+  caret: { position: 'absolute', width: 60, height: 6, borderRadius: 3, backgroundColor: colors.primary },
+  dropLine: { position: 'absolute', width: 120, height: 8, borderRadius: 4, backgroundColor: '#FFC93C', borderWidth: 2, borderColor: colors.ink },
+  arm: { position: 'absolute', width: 12, borderTopLeftRadius: 0, borderBottomLeftRadius: 6 },
+  foot: { position: 'absolute', width: 90, height: 14, borderBottomLeftRadius: 8, borderBottomRightRadius: 8, borderTopRightRadius: 8 },
+  elseBar: { position: 'absolute', height: 26, paddingHorizontal: 12, borderRadius: 8, justifyContent: 'center' },
+  elseText: { fontSize: 14, fontFamily: fonts.bold, color: '#FFFFFF' },
+  empty: {
+    position: 'absolute',
+    height: ROW_H - 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: colors.inkSoft,
+    justifyContent: 'center',
+  },
+  emptyText: { fontSize: 14, fontFamily: fonts.semibold, color: colors.inkSoft },
+  palette: { backgroundColor: colors.card },
+  paletteNarrow: {
+    borderTopLeftRadius: radius.md,
+    borderTopRightRadius: radius.md,
+    paddingTop: 6,
+    paddingBottom: 8,
+    minHeight: HAT_H * 2 + 40,
+    borderTopWidth: 2,
+    borderColor: colors.line,
+  },
+  paletteWide: { width: 250, borderRightWidth: 2, borderColor: colors.line, paddingTop: 6 },
+  paletteTrash: { backgroundColor: '#FFE3E3' },
+  trash: { flex: 1, minHeight: 110, alignItems: 'center', justifyContent: 'center' },
+  trashText: { fontSize: 18, fontFamily: fonts.bold, color: '#C0392B' },
+  catsScroll: { flexGrow: 0 },
+  cats: { gap: 6, paddingHorizontal: 10, paddingBottom: 6 },
+  catsWide: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 8, paddingBottom: 8 },
+  cat: { borderWidth: 2, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  catText: { fontSize: 13, fontFamily: fonts.bold, color: colors.ink },
+  catTextOn: { color: '#FFFFFF' },
+  items: { flexDirection: 'column', flexWrap: 'wrap', height: 2 * 46 + 8, alignContent: 'flex-start', gap: 6, paddingHorizontal: 10 },
+  itemsWide: { gap: 6, paddingHorizontal: 8, paddingBottom: 30 },
+  paletteItem: {},
+  ghost: { position: 'absolute', left: 0, top: 0, opacity: 0.9 },
+  disabled: { opacity: 0.45 },
+  pressed: { transform: [{ scale: 0.95 }] },
+});
