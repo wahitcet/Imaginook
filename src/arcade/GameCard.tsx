@@ -62,7 +62,7 @@ export function GameCard({
         style={({ pressed }) => [s.card, { backgroundColor: color }, pressed && s.pressed]}
         accessibilityRole="button"
         accessibilityLabel={title}
-        onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
+        onLayout={(e) => { const { width, height } = e.nativeEvent.layout; if (width > 0 && height > 0) setSize({ width, height }); }}
       >
         {Cover && size ? (
           <View pointerEvents="none" style={StyleSheet.absoluteFill}>

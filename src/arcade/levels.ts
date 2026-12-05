@@ -2,8 +2,13 @@ import type { ComponentType } from 'react';
 
 import type { CreatureLook } from '@/creatures/types';
 import type { TranslationKey } from '@/i18n';
+import { info as catchInfo } from './catch/info';
+import { info as diveInfo } from './dive/info';
 import type { ArcadeId } from './games';
+import { info as hopInfo } from './hop/info';
 import { skiaReady } from './skia/load';
+import { info as spaceInfo } from './space/info';
+import { info as stackInfo } from './stack/info';
 
 /** How a level ended: 1-3 stars when the flag was reached, 0 when the hearts ran out. */
 export type LevelResult = { cleared: boolean; stars: 0 | 1 | 2 | 3; score: number };
@@ -56,6 +61,11 @@ export const LEVEL_GAMES: Partial<Record<ArcadeId, LevelGameInfo>> = {
     },
     load: () => skiaReady().then(() => import('./runner').then((m) => m.default)),
   },
+  hop: hopInfo,
+  space: spaceInfo,
+  catch: catchInfo,
+  dive: diveInfo,
+  stack: stackInfo,
 };
 
 /** A level opens when the one before it has been finished. */

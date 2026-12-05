@@ -1,0 +1,41 @@
+/** Tower Builder's words, to be merged into src/i18n/tr.ts and en.ts. */
+export const strings = {
+  tr: {
+    'arcade.stackText':
+      'Kayan bloğu kulenin tam üstüne bırakmak için dokun. Taşan kısım kesilip düşer! Tam isabet kuleyi parlatır, art arda tam isabet bloğu büyütür. Yaratığın da kulenin tepesinde seninle!',
+    'arcade.stack.world.village': 'Şirin Köy',
+    'arcade.stack.world.city': 'Gün Batımı Şehri',
+    'arcade.stack.world.castle': 'Bulut Şatosu',
+    'arcade.stack.hint.drop': 'Dokun: bloğu bırak!',
+    'arcade.stack.hint.perfect': 'Tam üstüne bırakırsan blok küçülmez!',
+    'arcade.stack.hint.star': 'Yıldızlı bloğu tam üstüne bırak, yıldızı kap!',
+    'arcade.stack.hint.fast': 'Bloklar daha hızlı! Gözünü dört aç.',
+    'arcade.stack.hint.tricky': 'Dikkat: blok aniden hızlanıp geri dönebilir!',
+    'arcade.stack.hint.crane': 'Vinç bloğu sallıyor: doğru anda bırak!',
+    'arcade.stack.hint.narrow': 'Bu kule dar başlıyor. Tam isabetlerle büyüt!',
+    'arcade.stack.hint.wind': 'Rüzgâr düşen bloğu itiyor: oka bak!',
+    'arcade.stack.hint.mix': 'Bir kayan blok, bir vinç: sırayla geliyorlar!',
+    'arcade.stack.praise.perfect': 'Tam isabet!',
+    'arcade.stack.praise.great': 'Harika!',
+    'arcade.stack.praise.grow': 'Süper! Blok büyüdü!',
+  },
+  en: {
+    'arcade.stackText':
+      'Tap to drop the sliding block right on top of the tower. The part hanging over is cut off! Perfect drops make the tower shine, and perfects in a row grow the block. Your creature rides on top with you!',
+    'arcade.stack.world.village': 'Cozy Village',
+    'arcade.stack.world.city': 'Sunset City',
+    'arcade.stack.world.castle': 'Cloud Castle',
+    'arcade.stack.hint.drop': 'Tap to drop the block!',
+    'arcade.stack.hint.perfect': 'Drop it right on top and it won’t shrink!',
+    'arcade.stack.hint.star': 'Drop the star block perfectly to catch the star!',
+    'arcade.stack.hint.fast': 'The blocks are faster! Keep your eyes open.',
+    'arcade.stack.hint.tricky': 'Watch out: the block can speed up and turn back!',
+    'arcade.stack.hint.crane': 'The crane swings the block: drop it at the right moment!',
+    'arcade.stack.hint.narrow': 'This tower starts thin. Grow it with perfect drops!',
+    'arcade.stack.hint.wind': 'The wind pushes falling blocks: check the arrow!',
+    'arcade.stack.hint.mix': 'A slider, then a crane: they take turns!',
+    'arcade.stack.praise.perfect': 'Perfect!',
+    'arcade.stack.praise.great': 'Great!',
+    'arcade.stack.praise.grow': 'Super! The block grew!',
+  },
+};

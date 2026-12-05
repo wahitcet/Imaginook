@@ -104,7 +104,7 @@ export function LevelArcade({ id, info }: { id: ArcadeId; info: LevelGameInfo })
         </View>
       }
     >
-      <View style={s.area} onLayout={(e) => setArea({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
+      <View style={s.area} onLayout={(e) => { const { width, height } = e.nativeEvent.layout; if (width > 0 && height > 0) setArea({ width, height }); }}>
         {!mod || !area ? (
           <View style={s.loading}>
             <ActivityIndicator size="large" color={colors.primary} />
