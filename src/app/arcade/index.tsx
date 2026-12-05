@@ -1,7 +1,9 @@
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { GameCard } from '@/arcade/GameCard';
 import { ARCADE } from '@/arcade/games';
+import { LEVEL_GAMES } from '@/arcade/levels';
 import { Bobbing, Screen } from '@/components/ui';
 import { CreatureView } from '@/creatures/CreatureView';
 import { DEFAULT_LOOK } from '@/creatures/types';
@@ -11,7 +13,7 @@ import { colors, fonts, radius, shadow } from '@/theme';
 import { useTourContext } from '@/tour/TourProvider';
 
 export default function Arcade() {
-  const { t, friend, tokens, arcadeBest, arcadeStars } = useAppStore();
+  const { t, friend, tokens, arcadeBest, arcadeStars, arcadeLevels } = useAppStore();
   const { target } = useTourContext();
   const starsToday = arcadeStars.day === dayKey() ? arcadeStars.count : 0;
 
@@ -40,18 +42,23 @@ export default function Arcade() {
           <Text style={s.earnText}>⭐ {t('arcade.recordStars', { n: String(starsToday), total: String(ARCADE_STARS_PER_DAY) })}</Text>
         </View>
         <View ref={target('arcade.games')} style={s.grid}>
-          {ARCADE.map((g) => (
-            <Pressable
-              key={g.id}
-              onPress={() => router.push(`/arcade/${g.id}`)}
-              style={({ pressed }) => [s.card, { backgroundColor: g.color }, pressed && s.pressed]}
-              accessibilityRole="button"
-            >
-              <Text style={s.cardEmoji}>{g.emoji}</Text>
-              <Text style={s.cardTitle}>{t(g.title)}</Text>
-              <Text style={s.cardBest}>🏆 {arcadeBest[g.id] ?? 0}</Text>
-            </Pressable>
-          ))}
+          {ARCADE.map((g, i) => {
+            const info = LEVEL_GAMES[g.id];
+            return (
+              <GameCard
+                key={g.id}
+                id={g.id}
+                index={i}
+                title={t(g.title)}
+                emoji={g.emoji}
+                color={g.color}
+                stars={(arcadeLevels[g.id] ?? []).reduce((a, b) => a + b, 0)}
+                total={info ? info.worlds.length * info.perWorld * 3 : 0}
+                best={arcadeBest[g.id] ?? 0}
+                onPress={() => router.push(`/arcade/${g.id}`)}
+              />
+            );
+          })}
         </View>
       </ScrollView>
     </Screen>
@@ -69,9 +76,4 @@ const s = StyleSheet.create({
   earnTitle: { fontSize: 17, fontFamily: fonts.bold, color: colors.ink },
   earnText: { fontSize: 14, lineHeight: 20, fontFamily: fonts.medium, color: colors.inkSoft },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  card: { flexBasis: '30%', minWidth: 150, flexGrow: 1, minHeight: 130, borderRadius: radius.lg, padding: 14, justifyContent: 'space-between', ...shadow },
-  cardEmoji: { fontSize: 44 },
-  cardTitle: { fontSize: 19, fontFamily: fonts.bold, color: colors.ink },
-  cardBest: { fontSize: 15, fontFamily: fonts.bold, color: colors.ink, opacity: 0.8 },
-  pressed: { transform: [{ scale: 0.96 }] },
 });
