@@ -21,6 +21,8 @@ type PersistedState = {
   quests: { day: string; done: string[] };
   /** How many quests were finished on each day, for the calendar. */
   questDays: Record<string, number>;
+  /** Code Workshop lessons solved at least once. */
+  codeSolved: string[];
 };
 
 const EMPTY: PersistedState = {
@@ -32,6 +34,7 @@ const EMPTY: PersistedState = {
   unlocked: [],
   quests: { day: '', done: [] },
   questDays: {},
+  codeSolved: [],
 };
 
 /** Fills in fields added after a creature was saved, so old saves keep working. */
@@ -59,6 +62,8 @@ type AppStore = PersistedState & {
   /** The latest quest celebration to show, until it is dismissed. */
   cheer: Cheer | null;
   clearCheer: () => void;
+  /** Marks a code lesson solved; the first time pays one star. Returns whether it was new. */
+  solveLesson: (lessonId: string) => boolean;
 };
 
 export type Cheer = { id: number; stars: number; allDone: boolean };
@@ -139,6 +144,15 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   );
   const clearCheer = useCallback(() => setCheer(null), []);
 
+  const solveLesson = useCallback(
+    (lessonId: string) => {
+      if (!state || state.codeSolved.includes(lessonId)) return false;
+      update((s) => ({ ...s, stars: s.stars + 1, starsEarned: s.starsEarned + 1, codeSolved: [...s.codeSolved, lessonId] }));
+      return true;
+    },
+    [state, update],
+  );
+
   const value = useMemo<AppStore | null>(() => {
     if (!state) return null;
     const lang = state.language ?? deviceLang();
@@ -156,8 +170,9 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       completeQuests,
       cheer,
       clearCheer,
+      solveLesson,
     };
-  }, [state, saveCreature, deleteCreature, setFriend, setLanguage, unlock, completeQuests, cheer, clearCheer]);
+  }, [state, saveCreature, deleteCreature, setFriend, setLanguage, unlock, completeQuests, cheer, clearCheer, solveLesson]);
 
   // Render nothing until the saved data is loaded, so screens never see an empty store by mistake.
   if (!value) return null;

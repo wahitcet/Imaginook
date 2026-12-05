@@ -10,13 +10,14 @@ import { dayKey } from '@/quests/quests';
 import { useAppStore } from '@/store/AppStore';
 import { colors, radius, shadow, fonts } from '@/theme';
 
-type Section = { key: TranslationKey; emoji: string; color: string; href?: '/lab' | '/stories' | '/songs' | '/quests' };
+type Section = { key: TranslationKey; emoji: string; color: string; href?: '/lab' | '/stories' | '/songs' | '/quests' | '/code' };
 
 const SECTIONS: Section[] = [
   { key: 'section.lab', emoji: '🧪', color: colors.mint, href: '/lab' },
   { key: 'section.story', emoji: '📖', color: colors.sky, href: '/stories' },
   { key: 'section.sound', emoji: '🎵', color: colors.coral, href: '/songs' },
   { key: 'section.quest', emoji: '⭐', color: colors.sun, href: '/quests' },
+  { key: 'section.code', emoji: '🤖', color: '#B39DFF', href: '/code' },
 ];
 
 const LOGO_COLORS = [colors.primary, colors.coral, colors.sun, colors.mint, colors.sky, colors.pink];
