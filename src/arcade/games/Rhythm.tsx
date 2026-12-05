@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { useAppStore } from '@/store/AppStore';
 import { colors, fonts } from '@/theme';
+import { TapButton } from '../fx';
 import { Hero, type GameProps } from '../Hero';
 import { playLaneNote } from '../sfx';
 import { useFrame } from '../useFrame';
@@ -150,14 +151,9 @@ export function Rhythm({ look, width, height, onScore, onEnd }: GameProps) {
       </View>
       <View style={[s.buttons, { height: buttonsH }]}>
         {LANES.map((lane, i) => (
-          <Pressable
-            key={i}
-            onPressIn={() => sim.tap(i)}
-            style={({ pressed }) => [s.button, { backgroundColor: lane.color }, pressed && s.pressed]}
-            accessibilityRole="button"
-          >
+          <TapButton key={i} onDown={() => sim.tap(i)} style={[s.button, { backgroundColor: lane.color }]} pressedStyle={s.pressed}>
             <Text style={s.buttonText}>{lane.emoji}</Text>
-          </Pressable>
+          </TapButton>
         ))}
       </View>
     </View>

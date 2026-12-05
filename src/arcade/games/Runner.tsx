@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { CREATURE_ASPECT } from '@/creatures/CreatureView';
+import { Fx, FxLayer, tapHandlers, useKeys } from '../fx';
 import { Hero, type GameProps } from '../Hero';
 import { sfx } from '../sfx';
 import { useFrame } from '../useFrame';
 
-type Thing = { id: number; x: number; y: number; size: number; emoji: string; kind: 'rock' | 'star' };
+type Thing = { id: number; x: number; y: number; size: number; emoji: string; kind: 'rock' | 'star' | 'shield' | 'magnet' };
 
 const OBSTACLES = ['🪨', '🌵', '🍄', '🪵'];
 const GRAVITY = 2600;
@@ -23,8 +24,11 @@ class RunnerSim {
   distance = 0;
   stars = 0;
   nextThing = 1.2;
+  shield = 0;
+  magnet = 0;
   over = false;
-  events: ('jump' | 'coin' | 'over')[] = [];
+  fx = new Fx();
+  events: ('jump' | 'coin' | 'over' | 'power' | 'boom')[] = [];
   private seq = 0;
 
   constructor(w: number, h: number) {
@@ -56,7 +60,11 @@ class RunnerSim {
     hero.vy += GRAVITY * dt;
     hero.y += hero.vy * dt;
     hero.spin = hero.jumps === 2 ? hero.spin + dt * 720 : 0;
+    this.magnet = Math.max(0, this.magnet - dt);
+    this.fx.step(dt);
+    for (const p of this.fx.parts) p.x -= this.speed * dt * 0.5;
     if (hero.y >= this.ground) {
+      if (hero.vy > 400) this.fx.burst(hero.x, this.ground, '#C8B79B', 6, 90);
       hero.y = this.ground;
       hero.vy = 0;
       hero.jumps = 0;
@@ -78,18 +86,41 @@ class RunnerSim {
     const hh = hero.size * CREATURE_ASPECT * 0.8;
     for (const th of this.things) {
       th.x -= this.speed * dt;
+      if (th.kind === 'star' && this.magnet > 0 && th.x < this.w * 0.8) {
+        // The magnet pulls stars in.
+        th.x += (hero.x - th.x) * Math.min(1, dt * 6);
+        th.y += (hero.y - hh / 2 - th.y) * Math.min(1, dt * 6);
+      }
       const dx = Math.abs(th.x - hero.x);
       const overlapX = dx < hw + th.size * 0.35;
       if (!overlapX) continue;
-      if (th.kind === 'star') {
+      if (th.kind !== 'rock') {
         const dy = Math.abs(th.y - (hero.y - hh / 2));
         if (dy < hh / 2 + th.size * 0.4) {
+          if (th.kind === 'star') {
+            this.stars += 1;
+            this.fx.sparkle(th.x, th.y, '✨', 3);
+            this.fx.text(th.x, th.y - 20, '+10', '#FFC93C');
+            this.events.push('coin');
+          } else {
+            if (th.kind === 'shield') this.shield = 1;
+            else this.magnet = 8;
+            this.fx.sparkle(th.x, th.y, th.emoji, 6);
+            this.events.push('power');
+          }
           th.x = -999;
-          this.stars += 1;
-          this.events.push('coin');
         }
       } else if (hero.y > th.y - th.size * 0.7) {
+        if (this.shield > 0) {
+          // The bubble shield takes the bump instead.
+          this.shield = 0;
+          this.fx.burst(th.x, th.y - th.size / 2, '#4CC9F0', 14);
+          th.x = -999;
+          this.events.push('boom');
+          continue;
+        }
         this.over = true;
+        this.fx.burst(hero.x, hero.y - hh / 2, '#FF6B6B', 14);
         this.events.push('over');
       }
     }
@@ -98,7 +129,10 @@ class RunnerSim {
 
   private spawn() {
     const x = this.w + 40;
-    if (Math.random() < 0.35) {
+    if (Math.random() < 0.08) {
+      const kind = Math.random() < 0.5 ? 'shield' : 'magnet';
+      this.things.push({ id: this.seq++, x, y: this.ground - this.hero.size * 1.4, size: 36, emoji: kind === 'shield' ? '🛡️' : '🧲', kind });
+    } else if (Math.random() < 0.35) {
       // A little arc of stars to jump for.
       const y = this.ground - this.hero.size * (1.2 + Math.random());
       for (let i = 0; i < 3; i++)
@@ -126,6 +160,8 @@ export function Runner({ look, width, height, onScore, onEnd }: GameProps) {
     for (const e of sim.drain()) {
       if (e === 'jump') sfx('jump');
       if (e === 'coin') sfx('coin');
+      if (e === 'power') sfx('power');
+      if (e === 'boom') sfx('boom');
       if (e === 'over') {
         sfx('over');
         setRunning(false);
@@ -136,15 +172,50 @@ export function Runner({ look, width, height, onScore, onEnd }: GameProps) {
     setTick((n) => n + 1);
   }, running);
 
+  useKeys((k, down) => {
+    if (down && (k === 'space' || k === 'up')) sim.tap();
+  });
+
   const hero = sim.hero;
   const heroH = hero.size * CREATURE_ASPECT;
   return (
-    <Pressable onPressIn={() => sim.tap()} style={[s.world, { width, height }]} accessibilityRole="button">
+    <View {...tapHandlers(() => sim.tap())} style={[s.world, { width, height }]} accessibilityRole="button">
       <View style={[s.sun, { left: width - 90 }]} />
       {sim.clouds.map((c, i) => (
         <Text key={i} style={[s.emoji, { left: c.x, top: c.y, fontSize: c.size }]}>
           ☁️
         </Text>
+      ))}
+      {/* Far hills drift slowly, near hills a bit faster: depth for free. */}
+      {[0, 1, 2].map((i) => (
+        <View
+          key={'far' + i}
+          style={[
+            s.hillFar,
+            {
+              left: (((i * width) / 2 - ((sim.distance * 0.1) % (width / 2)) + width) % (width * 1.5)) - width * 0.4,
+              top: sim.ground - height * 0.28,
+              width: width * 0.7,
+              height: height * 0.6,
+              borderRadius: width,
+            },
+          ]}
+        />
+      ))}
+      {[0, 1, 2].map((i) => (
+        <View
+          key={'near' + i}
+          style={[
+            s.hillNear,
+            {
+              left: (((i * width) / 2 - ((sim.distance * 0.25) % (width / 2)) + width) % (width * 1.5)) - width * 0.3,
+              top: sim.ground - height * 0.16,
+              width: width * 0.5,
+              height: height * 0.5,
+              borderRadius: width,
+            },
+          ]}
+        />
       ))}
       <View style={[s.ground, { top: sim.ground }]}>
         {/* Grass tufts scroll with the ground so it feels like running. */}
@@ -161,8 +232,18 @@ export function Runner({ look, width, height, onScore, onEnd }: GameProps) {
       ))}
       <View style={[s.hero, { left: hero.x - hero.size / 2, top: hero.y - heroH, transform: [{ rotate: `${hero.spin}deg` }] }]}>
         <Hero look={look} size={hero.size} />
+        {sim.shield > 0 && (
+          <View
+            style={[
+              s.shield,
+              { width: hero.size * 1.3, height: hero.size * 1.3, borderRadius: hero.size, left: -hero.size * 0.15, top: heroH / 2 - hero.size * 0.65 },
+            ]}
+          />
+        )}
       </View>
-    </Pressable>
+      <FxLayer fx={sim.fx} />
+      {sim.magnet > 0 && <Text style={s.badge}>🧲 {Math.ceil(sim.magnet)}</Text>}
+    </View>
   );
 }
 
@@ -173,4 +254,8 @@ const s = StyleSheet.create({
   tuft: { position: 'absolute', top: 4, fontSize: 20 },
   emoji: { position: 'absolute' },
   hero: { position: 'absolute' },
+  hillFar: { position: 'absolute', backgroundColor: '#A6DDB0' },
+  hillNear: { position: 'absolute', backgroundColor: '#8FD39C' },
+  shield: { position: 'absolute', borderWidth: 3, borderColor: '#4CC9F0', backgroundColor: 'rgba(76,201,240,0.2)' },
+  badge: { position: 'absolute', left: 12, top: 10, fontSize: 20, fontWeight: '700', color: '#2B2D42' },
 });

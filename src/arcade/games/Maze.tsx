@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { PanResponder, StyleSheet, Text, View } from 'react-native';
 
 import { useLatest } from '@/components/useLatest';
 import { useAppStore } from '@/store/AppStore';
 import { colors, fonts } from '@/theme';
+import { TapButton } from '../fx';
 import { Hero, type GameProps } from '../Hero';
 import { sfx } from '../sfx';
 
@@ -172,9 +173,9 @@ export function Maze({ look, width, height, onScore, onEnd }: GameProps) {
 
 function PadButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable onPressIn={onPress} style={({ pressed }) => [s.padButton, pressed && s.padPressed]} accessibilityRole="button" hitSlop={4}>
+    <TapButton onDown={onPress} style={s.padButton} pressedStyle={s.padPressed}>
       <Text style={s.padText}>{label}</Text>
-    </Pressable>
+    </TapButton>
   );
 }
 

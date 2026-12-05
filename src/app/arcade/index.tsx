@@ -69,7 +69,7 @@ const s = StyleSheet.create({
   earnTitle: { fontSize: 17, fontFamily: fonts.bold, color: colors.ink },
   earnText: { fontSize: 14, lineHeight: 20, fontFamily: fonts.medium, color: colors.inkSoft },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  card: { flexBasis: '45%', flexGrow: 1, minHeight: 130, borderRadius: radius.lg, padding: 14, justifyContent: 'space-between', ...shadow },
+  card: { flexBasis: '30%', minWidth: 150, flexGrow: 1, minHeight: 130, borderRadius: radius.lg, padding: 14, justifyContent: 'space-between', ...shadow },
   cardEmoji: { fontSize: 44 },
   cardTitle: { fontSize: 19, fontFamily: fonts.bold, color: colors.ink },
   cardBest: { fontSize: 15, fontFamily: fonts.bold, color: colors.ink, opacity: 0.8 },

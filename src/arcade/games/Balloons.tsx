@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { Fx, FxLayer, tapHandlers } from '../fx';
 import { Hero, type GameProps } from '../Hero';
 import { sfx } from '../sfx';
 import { useFrame } from '../useFrame';
@@ -8,7 +9,10 @@ import { useFrame } from '../useFrame';
 const COLORS = ['#FF6B6B', '#FFC93C', '#3DDC97', '#4CC9F0', '#B57BFF', '#FF8FC7'];
 const GAME_SECS = 40;
 
-type Balloon = { id: number; x: number; y: number; r: number; speed: number; sway: number; color: string; kind: 'plain' | 'gold' | 'cloud'; popped: number };
+type Kind = 'plain' | 'gold' | 'cloud' | 'freeze' | 'bomb' | 'time';
+const SPECIAL: Partial<Record<Kind, string>> = { gold: '⭐', freeze: '❄️', bomb: '💥', time: '⏰' };
+const SPECIAL_COLOR: Partial<Record<Kind, string>> = { gold: '#FFD700', freeze: '#9BE7FF', bomb: '#FF9F43', time: '#C3F584' };
+type Balloon = { id: number; x: number; y: number; r: number; speed: number; sway: number; color: string; kind: Kind; popped: number };
 
 class BalloonSim {
   w: number;
@@ -17,8 +21,12 @@ class BalloonSim {
   score = 0;
   time = GAME_SECS;
   shake = 0;
+  freeze = 0;
+  combo = 0;
   over = false;
-  events: ('pop' | 'gold' | 'bad' | 'over')[] = [];
+  fx = new Fx();
+  events: ('pop' | 'gold' | 'bad' | 'over' | 'power' | 'boom')[] = [];
+  private lastPop = -9;
   private nextSpawn = 0;
   private seq = 0;
   private clock = 0;
@@ -33,6 +41,8 @@ class BalloonSim {
     this.clock += dt;
     this.time = Math.max(0, this.time - dt);
     this.shake = Math.max(0, this.shake - dt);
+    this.freeze = Math.max(0, this.freeze - dt);
+    this.fx.step(dt);
     if (this.time === 0) {
       this.over = true;
       this.events.push('over');
@@ -47,7 +57,7 @@ class BalloonSim {
     }
     for (const b of this.balloons) {
       if (b.popped) b.popped += dt;
-      else b.y -= b.speed * pace * dt;
+      else if (this.freeze === 0) b.y -= b.speed * pace * dt;
     }
     this.balloons = this.balloons.filter((b) => b.y > -b.r * 3 && b.popped < 0.3);
   }
@@ -55,7 +65,8 @@ class BalloonSim {
   private spawn(pace: number) {
     const r = Math.min(this.w, this.h) * (0.07 + Math.random() * 0.03);
     const roll = Math.random();
-    const kind = roll < 0.08 ? 'gold' : roll < 0.2 + pace * 0.04 ? 'cloud' : 'plain';
+    const kind: Kind =
+      roll < 0.07 ? 'gold' : roll < 0.1 ? 'freeze' : roll < 0.13 ? 'bomb' : roll < 0.15 ? 'time' : roll < 0.27 + pace * 0.04 ? 'cloud' : 'plain';
     this.balloons.push({
       id: this.seq++,
       x: r + Math.random() * (this.w - r * 2),
@@ -79,17 +90,45 @@ class BalloonSim {
     for (let i = this.balloons.length - 1; i >= 0; i--) {
       const b = this.balloons[i];
       if (b.popped || Math.hypot(this.xOf(b) - x, b.y - y) > b.r * 1.35) continue;
-      b.popped = 0.001;
-      if (b.kind === 'cloud') {
-        this.score = Math.max(0, this.score - 3);
-        this.shake = 0.35;
-        this.events.push('bad');
-      } else {
-        this.score += b.kind === 'gold' ? 5 : 1;
-        this.events.push(b.kind === 'gold' ? 'gold' : 'pop');
-      }
+      this.pop(b);
       return;
     }
+  }
+
+  private pop(b: Balloon, chain = false) {
+    b.popped = 0.001;
+    const x = this.xOf(b);
+    if (b.kind === 'cloud') {
+      if (chain) return;
+      this.score = Math.max(0, this.score - 3);
+      this.shake = 0.35;
+      this.combo = 0;
+      this.fx.text(x, b.y, '-3', '#FF6B6B');
+      this.fx.burst(x, b.y, '#6B6E85', 10);
+      this.events.push('bad');
+      return;
+    }
+    // Quick pops in a row build a streak; from 5 on every balloon counts double.
+    this.combo = this.clock - this.lastPop < 0.7 ? this.combo + 1 : 1;
+    this.lastPop = this.clock;
+    const bonus = this.combo >= 5 ? 2 : 1;
+    const points = (b.kind === 'gold' ? 5 : 1) * bonus;
+    this.score += points;
+    this.fx.burst(x, b.y, SPECIAL_COLOR[b.kind] ?? b.color, 12);
+    this.fx.text(x, b.y - b.r, '+' + points, b.kind === 'gold' ? '#FFC93C' : '#FFFFFF');
+    if (b.kind === 'freeze') {
+      this.freeze = 3;
+      this.fx.sparkle(x, b.y, '❄️', 8);
+      this.events.push('power');
+    } else if (b.kind === 'time') {
+      this.time += 5;
+      this.fx.text(x, b.y - b.r - 30, '+5 ⏱️', '#3DDC97');
+      this.events.push('power');
+    } else if (b.kind === 'bomb') {
+      // A bomb balloon pops every balloon around it (storm clouds are safe from it).
+      this.events.push('boom');
+      for (const o of this.balloons) if (!o.popped && Math.hypot(this.xOf(o) - x, o.y - b.y) < Math.min(this.w, this.h) * 0.35) this.pop(o, true);
+    } else this.events.push(b.kind === 'gold' ? 'gold' : 'pop');
   }
 
   drain() {
@@ -110,6 +149,8 @@ export function Balloons({ look, width, height, onScore, onEnd }: GameProps) {
       if (e === 'pop') sfx('pop');
       if (e === 'gold') sfx('coin');
       if (e === 'bad') sfx('bad');
+      if (e === 'power') sfx('power');
+      if (e === 'boom') sfx('boom');
       if (e === 'over') {
         sfx('win');
         setRunning(false);
@@ -122,9 +163,9 @@ export function Balloons({ look, width, height, onScore, onEnd }: GameProps) {
 
   const shakeX = sim.shake > 0 ? Math.sin(sim.shake * 60) * 8 : 0;
   return (
-    <Pressable
-      onPressIn={(e) => sim.tap(e.nativeEvent.locationX, e.nativeEvent.locationY)}
-      style={[s.world, { width, height, transform: [{ translateX: shakeX }] }]}
+    <View
+      {...tapHandlers((x, y) => sim.tap(x, y))}
+      style={[s.world, { width, height, transform: [{ translateX: shakeX }] }, sim.freeze > 0 && s.frozenWorld]}
       accessibilityRole="button"
     >
       {/* Children must not catch the touch, so its location stays relative to the playfield. */}
@@ -142,19 +183,22 @@ export function Balloons({ look, width, height, onScore, onEnd }: GameProps) {
             );
           return (
             <View key={b.id} style={[s.balloonWrap, { left: x - b.r, top: b.y - b.r, opacity, transform: [{ scale: popScale }] }]}>
-              <View style={[s.balloon, { width: b.r * 2, height: b.r * 2.3, borderRadius: b.r, backgroundColor: b.kind === 'gold' ? '#FFD700' : b.color }]}>
+              <View style={[s.balloon, { width: b.r * 2, height: b.r * 2.3, borderRadius: b.r, backgroundColor: SPECIAL_COLOR[b.kind] ?? b.color }]}>
                 <View style={[s.shine, { width: b.r * 0.4, height: b.r * 0.6, borderRadius: b.r * 0.3 }]} />
-                {b.kind === 'gold' && <Text style={[s.goldStar, { fontSize: b.r * 0.9 }]}>⭐</Text>}
+                {SPECIAL[b.kind] && <Text style={[s.goldStar, { fontSize: b.r * 0.9 }]}>{SPECIAL[b.kind]}</Text>}
               </View>
               <View style={[s.string, { height: b.r * 1.4 }]} />
             </View>
           );
         })}
+        {sim.combo >= 5 && <Text style={s.combo}>🔥 x2 · {sim.combo}</Text>}
+        {sim.freeze > 0 && <Text style={s.frozen}>❄️ {Math.ceil(sim.freeze)}</Text>}
+        <FxLayer fx={sim.fx} />
         <View style={s.hero}>
           <Hero look={look} size={Math.min(height * 0.18, 96)} />
         </View>
       </View>
-    </Pressable>
+    </View>
   );
 }
 
@@ -166,6 +210,9 @@ const s = StyleSheet.create({
   balloon: { alignItems: 'center', justifyContent: 'center' },
   shine: { position: 'absolute', top: '15%', left: '18%', backgroundColor: 'rgba(255,255,255,0.55)' },
   goldStar: {},
+  combo: { position: 'absolute', top: 10, left: 14, fontSize: 20, fontWeight: '700', color: '#FF6B6B' },
+  frozen: { position: 'absolute', top: 44, right: 14, fontSize: 20, fontWeight: '700', color: '#2B7FC0' },
+  frozenWorld: { backgroundColor: '#D6F3FF' },
   string: { width: 2, backgroundColor: 'rgba(43,45,66,0.4)' },
   hero: { position: 'absolute', left: 12, bottom: 8 },
 });

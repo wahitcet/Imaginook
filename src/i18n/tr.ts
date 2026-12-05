@@ -211,7 +211,7 @@ export const tr = {
   'editor.addSong': 'Şarkı ekle',
   'editor.pickSong': 'Bu sayfada hangi şarkı çalsın?',
   'editor.noSong': 'Şarkı yok',
-  'editor.noSongs': 'Henüz şarkın yok. Ses Ressamı\'nda bir tane yapabilirsin!',
+  'editor.noSongs': "Henüz şarkın yok. Ses Ressamı'nda bir tane yapabilirsin!",
   'quest.title': 'Günün Görevi',
   'quest.todays': 'Bugünün görevleri',
   'quest.done': 'Görev tamam!',
@@ -320,7 +320,7 @@ export const tr = {
   'badge.stars50': 'Yıldız Avcısı',
   'badge.stars50.hint': 'Toplam 50 yıldız kazan',
   'badge.collector': 'Koleksiyoncu',
-  'badge.collector.hint': 'Hazine Sandığı\'ndan 5 şey aç',
+  'badge.collector.hint': "Hazine Sandığı'ndan 5 şey aç",
   'home.treasure': 'Hazine',
   'home.gallery': 'Galerim',
   'lab.shines': '✨ Parlak renkler',
@@ -391,7 +391,7 @@ export const tr = {
   'reader.rotate': 'Kitabı yan çevir',
   'tip.empty': 'Bu sayfa bomboş! Hazır bir sahne seç ya da beni buraya koy.',
   'tip.noHero': 'Ben bu sayfada yokum! Çıkartma bölümünden beni ekleyebilirsin.',
-  'tip.noWords': 'Bu sayfada ne oluyor? Yaz & Anlat\'tan bir cümle yaz ya da sesinle anlat.',
+  'tip.noWords': "Bu sayfada ne oluyor? Yaz & Anlat'tan bir cümle yaz ya da sesinle anlat.",
   'tip.plainBg': 'Arka plana bir renk ya da hazır sahne koyalım mı? Çiz bölümündeki 🖼️ düğmesine dokun.',
   'tip.more': 'Biraz daha süsleyelim mi? Güneş, ağaç ya da bir arkadaş ekleyebilirsin.',
   'tip.bubble': 'Ben konuşabilirim! Yanıma bir konuşma balonu ekle.',
@@ -490,9 +490,11 @@ export const tr = {
   'code.sayWhat': 'Ne söylesin?',
   'code.sayOwn': 'Ya da kendin yaz…',
   'code.ch.sequence': 'Sıra',
-  'code.ch.sequenceIntro': 'Bilgisayarlar komutları sırayla, tek tek yapar. Bana yolu adım adım göster: her blok bir adım! Blokları aşağıdan seç, sonra 🚩 Çalıştır’a bas.',
+  'code.ch.sequenceIntro':
+    'Bilgisayarlar komutları sırayla, tek tek yapar. Bana yolu adım adım göster: her blok bir adım! Blokları aşağıdan seç, sonra 🚩 Çalıştır’a bas.',
   'code.ch.loop': 'Tekrar',
-  'code.ch.loopIntro': 'Aynı şeyi defalarca yazmak sıkıcı, değil mi? 🔁 Tekrarla bloğu, içine koyduğun blokları istediğin kadar tekrar yapar. Sayıya dokunarak kaç kere olacağını seç!',
+  'code.ch.loopIntro':
+    'Aynı şeyi defalarca yazmak sıkıcı, değil mi? 🔁 Tekrarla bloğu, içine koyduğun blokları istediğin kadar tekrar yapar. Sayıya dokunarak kaç kere olacağını seç!',
   'code.ch.if': 'Eğer',
   'code.ch.ifIntro': 'Bazen önce bakar, sonra karar veririz. ❓ Eğer bloğu “çiçek varsa” gibi bir soru sorar: cevap evetse içindekileri yapar, hayırsa atlar.',
   'code.ch.events': 'Olaylar',
@@ -745,9 +747,11 @@ export const tr = {
   'arcade.earnList': 'Hikâyene dolu bir sayfa ekle, bir şarkı yap, bir kod dersi çöz, kendi oyununu yap ya da bir günlük görevi bitir: her biri 1 jeton!',
   'arcade.recordStars': 'Yeni rekorlar yıldız kazandırır (bugün {n}/{total})',
   'arcade.runner': 'Koşucu',
-  'arcade.runnerText': 'Dokun ve zıpla! Havadayken bir kez daha dokunursan iki kat zıplarsın. Engellerden kaç, yıldızları topla.',
+  'arcade.runnerText':
+    'Dokun ve zıpla! Havadayken bir kez daha dokunursan iki kat zıplarsın. Engellerden kaç, yıldızları topla. 🛡️ bir çarpmayı önler, 🧲 yıldızları çeker.',
   'arcade.balloons': 'Balon Patlat',
-  'arcade.balloonsText': '40 saniyede balonları patlat! Altın balon 5 puan. Kara bulutlara dokunma!',
+  'arcade.balloonsText':
+    '40 saniyede balonları patlat! Hızlı patlatırsan puan katlanır. ⭐ 5 puan, ❄️ dondurur, 💥 etrafını patlatır, ⏰ süre verir. Kara bulutlara dokunma!',
   'arcade.memory': 'Hafıza Kartları',
   'arcade.memoryText': 'Kartları çevir, aynı resimleri eşleştir. 3 seviye, gittikçe büyüyor!',
   'arcade.memoryLevel': 'Seviye {n}/{total}: eşlerini bul!',
@@ -773,6 +777,27 @@ export const tr = {
   'tour.arcade.1': 'Bunlar jetonların. Her oyun 1 jeton.',
   'tour.arcade.2': 'Jetonları bir şeyler yaparak kazanırsın: hikâye, şarkı, ders, oyun ya da görev.',
   'tour.arcade.3': 'Bir oyun seç! Rekor kırarsan yıldız da kazanırsın.',
+  'arcade.hop': 'Bulut Zıpla',
+  'arcade.hopText':
+    'Yaratığın bulutlarda zıplıyor! Parmağını sağa sola kaydır (ya da ok tuşları). 🍄 seni fırlatır, 🚀 uçurur. Arıların kafasına zıpla ama yanlarına çarpma. Ne kadar yükseğe çıkabilirsin?',
+  'arcade.hopHeight': '🏔️ {n} m',
+  'arcade.catch': 'Meyve Yağmuru',
+  'arcade.catchText': 'Sepetinle meyveleri yakala! Parmağını kaydırarak koş. Taşlara ve kaktüslere dikkat. 🧲 mıknatıs, 🐢 yavaşlatır, 🌈 çift puan, ❤️ can!',
+  'arcade.space': 'Uzay Yolculuğu',
+  'arcade.spaceText':
+    'Roketini parmağınla sür, yıldızlar kendiliğinden atılır. Kuyruklu yıldızları ve uzaylıları vur! Her 5. dalgada dev ahtapot geliyor. ⚡ üçlü atış, 🛡️ kalkan.',
+  'arcade.spaceWave': 'Dalga {n}',
+  'arcade.spaceBoss': 'Dev ahtapot geliyor! 🐙',
+  'arcade.stack': 'Kule Kur',
+  'arcade.stackText': 'Kayan bloğu kulenin tam üstüne bırakmak için dokun. Taşan kısım düşer! Tam isabette blok küçülmez, art arda tam isabet onu büyütür.',
+  'arcade.stackFloors': '🏗️ {n} kat',
+  'arcade.stackPerfect': '🌟 {n} tam isabet!',
+  'arcade.dive': 'Derin Deniz',
+  'arcade.diveText':
+    'Basılı tut, dalarsın; bırak, yukarı süzülürsün. Derinde hazine bol ama havan azalıyor: yüzeye çık ya da 🫧 baloncuk topla. Denizanası ve balon balığından kaç!',
+  'arcade.diveAir': 'Havan azalıyor! Yukarı çık 🫧',
+  'arcade.garden': 'Saklambaç Bahçesi',
+  'arcade.gardenText': 'Deliklerden çıkan dostlara dokun! 🐰 çok hızlı, 🌟 5 puan, ⏰ +5 saniye. Arılara dokunma! 45 saniye.',
 } as const;
 
 export type TranslationKey = keyof typeof tr;

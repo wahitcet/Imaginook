@@ -15,12 +15,23 @@ const SOUNDS: Record<Sfx, [InstrumentId, number][]> = {
     ['bell', 2],
     ['bell', 0],
   ],
+  power: [
+    ['xylophone', 6],
+    ['xylophone', 4],
+    ['xylophone', 2],
+    ['xylophone', 0],
+  ],
+  boom: [['drum', 0]],
+  hurt: [
+    ['bass', 6],
+    ['bass', 8],
+  ],
   over: [
     ['bass', 5],
     ['bass', 9],
   ],
 };
-export type Sfx = 'jump' | 'coin' | 'pop' | 'bad' | 'flip' | 'match' | 'step' | 'win' | 'over';
+export type Sfx = 'jump' | 'coin' | 'pop' | 'bad' | 'flip' | 'match' | 'step' | 'win' | 'over' | 'power' | 'boom' | 'hurt';
 
 export function sfx(kind: Sfx) {
   SOUNDS[kind].forEach(([instrument, row], i) => {

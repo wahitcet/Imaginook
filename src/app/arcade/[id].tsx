@@ -4,10 +4,16 @@ import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ARCADE, isArcadeId, type ArcadeId } from '@/arcade/games';
 import { Balloons } from '@/arcade/games/Balloons';
+import { Catch } from '@/arcade/games/Catch';
+import { Dive } from '@/arcade/games/Dive';
+import { Garden } from '@/arcade/games/Garden';
+import { Hop } from '@/arcade/games/Hop';
 import { Maze } from '@/arcade/games/Maze';
 import { Memory } from '@/arcade/games/Memory';
 import { Rhythm } from '@/arcade/games/Rhythm';
 import { Runner } from '@/arcade/games/Runner';
+import { Space } from '@/arcade/games/Space';
+import { Stack } from '@/arcade/games/Stack';
 import type { GameProps } from '@/arcade/Hero';
 import { releaseSfx, sfx } from '@/arcade/sfx';
 import { BigButton, Bobbing, Screen } from '@/components/ui';
@@ -17,7 +23,19 @@ import { dayKey } from '@/quests/quests';
 import { useAppStore, type ArcadeResult } from '@/store/AppStore';
 import { colors, fonts, radius, shadow } from '@/theme';
 
-const GAMES: Record<ArcadeId, ComponentType<GameProps>> = { runner: Runner, balloons: Balloons, memory: Memory, maze: Maze, rhythm: Rhythm };
+const GAMES: Record<ArcadeId, ComponentType<GameProps>> = {
+  runner: Runner,
+  hop: Hop,
+  space: Space,
+  catch: Catch,
+  dive: Dive,
+  stack: Stack,
+  balloons: Balloons,
+  garden: Garden,
+  rhythm: Rhythm,
+  memory: Memory,
+  maze: Maze,
+};
 
 export default function ArcadeGameScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -100,7 +118,7 @@ function ArcadeGame({ id }: { id: ArcadeId }) {
         )}
 
         {phase === 'ready' && (
-          <View style={[s.panel, { backgroundColor: info.color }]}>
+          <View style={[s.panel, s.countdown, { backgroundColor: info.color }]}>
             <Text style={s.bigEmoji}>{info.emoji}</Text>
             <Text style={s.title}>{t(info.title)}</Text>
             <Text style={s.text}>{t(info.text)}</Text>
