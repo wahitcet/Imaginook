@@ -1,5 +1,6 @@
 import type { SkImage } from '@shopify/react-native-skia';
 
+import { drawHearts, drawHint, drawPower, drawProgress, drawCorner, drawStar, drawStarCount, drawTitle, hash, noise } from '../skia/hud';
 import { rgba, shade, type Ink } from '../skia/ink';
 import { GROUND, H, type Pit, type Thing } from './course';
 import { HERO_H, HERO_W, MAX_HEARTS, type RunnerSim } from './sim';
@@ -7,16 +8,6 @@ import type { Block, Flyer, WorldTheme } from './worlds';
 
 // ---------- noise: smooth, endless hills from a seed, no stored arrays ----------
 
-function hash(n: number) {
-  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return s - Math.floor(s);
-}
-function noise(x: number) {
-  const i = Math.floor(x);
-  const f = x - i;
-  const u = f * f * (3 - 2 * f);
-  return hash(i) * (1 - u) + hash(i + 1) * u;
-}
 function ridgeY(wx: number, base: number, amp: number, scale: number, flat = false) {
   let v = 0.65 * noise(wx / scale) + 0.35 * noise(wx / (scale * 0.4) + 50);
   if (flat) v = v > 0.5 ? 0.5 + (v - 0.5) * 0.08 : v * 0.9;
@@ -245,7 +236,7 @@ export function drawThings(ink: Ink, th: WorldTheme, sim: RunnerSim, W: number) 
         if (!it.got) drawStar(ink, x, it.y + Math.sin(t * 3 + it.x * 0.01) * 4, t + it.t, 17);
         break;
       case 'power':
-        if (!it.got) drawPower(ink, it, x, t);
+        if (!it.got) drawPowerUp(ink, it, x, t);
         break;
     }
   }
@@ -425,48 +416,8 @@ function drawSpring(ink: Ink, color: string, x: number, squash: number) {
   ink.c.restore();
 }
 
-export function drawStar(ink: Ink, x: number, y: number, t: number, r: number) {
-  // A slow 3D spin: the star narrows and widens.
-  const spin = Math.cos(t * 2.6);
-  ink.circle(x, y, r * 1.6, ink.glow('#FFE45C', 10, 0.45));
-  ink.c.save();
-  ink.c.translate(x, y);
-  ink.c.scale(Math.max(0.2, Math.abs(spin)), 1);
-  ink.star(0, 0, r + 2, ink.fill('#E89B1F'));
-  ink.star(0, 0, r, ink.radial('star', -4, -6, r * 1.4, ['#FFF7B0', '#FFD23F', '#FFB21F'], [0, 0.45, 1]));
-  ink.star(-2, -3, r * 0.35, ink.fill('#FFFFFF', 0.55));
-  ink.c.restore();
-  // A glint now and then.
-  const g = (t * 0.7) % 3;
-  if (g < 0.3) {
-    const a = Math.sin((g / 0.3) * Math.PI);
-    ink.star(x + r * 0.6, y - r * 0.6, 7 * a + 0.1, ink.fill('#FFFFFF', a), 4, 0.25);
-  }
-}
-
-function drawPower(ink: Ink, it: Extract<Thing, { kind: 'power' }>, x: number, t: number) {
-  const y = it.y + Math.sin(t * 3 + x * 0.02) * 6;
-  const col = it.art === 'shield' ? '#5CD6FF' : it.art === 'magnet' ? '#FF6B6B' : '#FF5A7A';
-  ink.circle(x, y, 34, ink.glow(col, 14, 0.5 + 0.2 * Math.sin(t * 6)));
-  ink.circle(x, y, 24, ink.fill('#FFFFFF', 0.92));
-  ink.circle(x, y, 24, ink.stroke(col, 3));
-  if (it.art === 'shield') {
-    ink.circle(x, y, 13, ink.fill('#5CD6FF', 0.85));
-    ink.oval(x - 4, y - 5, 5, 3, ink.fill('#FFFFFF'));
-  } else if (it.art === 'magnet') {
-    const p = ink.path();
-    p.moveTo(x - 11, y - 10);
-    p.lineTo(x - 11, y + 1);
-    p.cubicTo(x - 11, y + 14, x + 11, y + 14, x + 11, y + 1);
-    p.lineTo(x + 11, y - 10);
-    ink.draw(p, ink.stroke('#FF5A6E', 8));
-    ink.c.drawLine(x - 11, y - 11, x - 11, y - 6, ink.stroke('#E8EEFF', 8));
-    ink.c.drawLine(x + 11, y - 11, x + 11, y - 6, ink.stroke('#E8EEFF', 8));
-  } else {
-    ink.heart(x, y + 1, 12, ink.fill('#FF5A7A'));
-    ink.oval(x - 5, y - 4, 3, 2, ink.fill('#FFFFFF', 0.7));
-  }
-  ink.oval(x - 9, y - 12, 7, 4, ink.fill('#FFFFFF', 0.8));
+function drawPowerUp(ink: Ink, it: Extract<Thing, { kind: 'power' }>, x: number, t: number) {
+  drawPower(ink, it.art, x, it.y + Math.sin(t * 3 + x * 0.02) * 6, t);
 }
 
 // ---------- the hero ----------
@@ -573,38 +524,6 @@ export function drawAir(ink: Ink, th: WorldTheme, W: number, dist: number, time:
   }
 }
 
-export function drawParticles(ink: Ink, sim: RunnerSim) {
-  for (const p of sim.parts) {
-    const k = p.life / p.max;
-    const a = 1 - k;
-    switch (p.kind) {
-      case 'puff':
-        ink.circle(p.x, p.y, p.size * (0.6 + k), ink.fill(p.color, a * 0.7));
-        break;
-      case 'dot':
-        ink.circle(p.x, p.y, p.size * (1 - k * 0.5), ink.fill(p.color, a));
-        break;
-      case 'spark':
-        ink.star(p.x, p.y, p.size * 2, ink.fill(p.color, a), 4, 0.3, p.spin);
-        break;
-      case 'ring':
-        ink.circle(p.x, p.y, p.size * (0.3 + k), ink.stroke(p.color, 5 * a, a));
-        break;
-      case 'confetti':
-        ink.c.save();
-        ink.c.translate(p.x, p.y);
-        ink.c.rotate(p.spin * 60, 0, 0);
-        ink.rect(-p.size / 2, -p.size / 4, p.size, p.size / 2, ink.fill(p.color, Math.min(1, a * 3)));
-        ink.c.restore();
-        break;
-    }
-  }
-  for (const p of sim.pops) {
-    const a = Math.min(1, 2.2 - p.life * 2.4);
-    ink.text(p.text, p.x, p.y, p.size * (0.85 + Math.min(p.life * 5, 0.3)), p.color, 'center', a);
-  }
-}
-
 export function drawSpeedLines(ink: Ink, sim: RunnerSim) {
   if (sim.boost <= 0) return;
   const a = Math.min(1, sim.boost * 2);
@@ -619,54 +538,10 @@ export function drawSpeedLines(ink: Ink, sim: RunnerSim) {
 // ---------- the heads-up display ----------
 
 export function drawHud(ink: Ink, sim: RunnerSim, W: number, title: string, hintText: string | null) {
-  // Hearts.
-  for (let i = 0; i < MAX_HEARTS; i++) {
-    const x = 26 + i * 34;
-    const full = i < sim.hearts;
-    const pop = full && sim.hurt > 1.2 && i === sim.hearts ? 1.3 : 1;
-    ink.heart(x, 30, 13 * pop, ink.fill('#2B1D52', 0.35));
-    ink.heart(x, 28, 12 * pop, full ? ink.fill('#FF5A7A') : ink.fill('#FFFFFF', 0.45));
-    if (full) ink.oval(x - 5, 23, 3.2, 2, ink.fill('#FFFFFF', 0.75));
-  }
-  // Course progress with a little flag.
-  const bw = Math.min(170, W * 0.38);
-  const bx = W / 2 - bw / 2;
-  ink.rrect(bx, 20, bw, 14, 7, ink.fill('#2B1D52', 0.35));
-  ink.rrect(bx + 2, 22, Math.max(10, (bw - 4) * sim.progress), 10, 5, ink.linear('progress', 0, 0, 200, 0, ['#FFE45C', '#FF9F43']));
-  ink.circle(bx + 2 + (bw - 4) * sim.progress, 27, 9, ink.fill('#FFFFFF'));
-  ink.circle(bx + 2 + (bw - 4) * sim.progress, 27, 5, ink.fill('#B57BFF'));
-  ink.rect(bx + bw + 4, 12, 3, 24, ink.fill('#FFFFFF'));
-  ink.poly([bx + bw + 7, 12, bx + bw + 22, 17, bx + bw + 7, 22], ink.fill('#FF5A6E'));
-  // Stars collected.
-  drawStar(ink, W - 92, 27, 0, 13);
-  ink.text(`${sim.stars}/${sim.course.stars}`, W - 74, 37, 24, '#FFFFFF', 'left');
-  if (sim.combo >= 4) {
-    const mult = Math.min(5, 1 + Math.floor(sim.combo / 4));
-    ink.text(`x${mult}`, W - 46, 70, 26 + Math.sin(sim.time * 12) * 2, '#FFE45C');
-  }
-
-  // The level name, early on.
-  if (sim.time < 2.4) {
-    const a = Math.min(1, sim.time * 3, (2.4 - sim.time) * 2);
-    ink.text(title, W / 2, 200, 40, '#FFFFFF', 'center', a);
-  }
-  if (hintText && sim.hint) {
-    const a = Math.min(1, sim.hint.life * 4, (3.2 - sim.hint.life) * 2);
-    const font = ink.font;
-    const tw = font ? (font.setSize(22), font.getTextWidth(hintText)) : 200;
-    // Long hints shrink to fit the bubble.
-    const size = Math.min(22, (22 * (W - 56)) / tw);
-    const bw2 = Math.min(W - 24, (tw * size) / 22 + 36);
-    ink.rrect(W / 2 - bw2 / 2, 110, bw2, 46, 23, ink.fill('#2B1D52', 0.65 * a));
-    ink.text(hintText, W / 2, 133 + size * 0.36, size, '#FFFFFF', 'center', a);
-  }
-}
-
-export function drawOverlays(ink: Ink, sim: RunnerSim, W: number) {
-  if (sim.flash > 0) ink.rect(0, 0, W, H, ink.fill(sim.flashColor, sim.flash * 0.6));
-  ink.c.save();
-  ink.c.translate(W / 2, H / 2);
-  ink.c.scale(Math.max(W, H) * 0.75, Math.max(W, H) * 0.75);
-  ink.circle(0, 0, 1.5, ink.radial('vignette', 0, 0, 1, [rgba('#000000', 0), rgba('#000000', 0), rgba('#1A1033', 0.25)], [0, 0.7, 1]));
-  ink.c.restore();
+  drawHearts(ink, sim.hearts, MAX_HEARTS, sim.hurt > 1.2);
+  drawProgress(ink, W, sim.progress);
+  drawStarCount(ink, W, sim.stars, sim.course.stars);
+  if (sim.combo >= 4) drawCorner(ink, W, `x${Math.min(5, 1 + Math.floor(sim.combo / 4))}`, '#FFE45C', 70, 26 + Math.sin(sim.time * 12) * 2);
+  drawTitle(ink, W, title, sim.time);
+  if (hintText && sim.hint) drawHint(ink, W, hintText, sim.hint.life);
 }

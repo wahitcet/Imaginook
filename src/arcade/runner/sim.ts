@@ -1,4 +1,5 @@
 import type { GameSfx } from '../audio';
+import { Fx } from '../skia/fx';
 import { buildCourse, GROUND, H, levelStars, type Course, type Thing } from './course';
 
 const GRAVITY = 2600;
@@ -12,21 +13,6 @@ export const HERO_H = HERO_W * (250 / 320);
 const BOX_W = 52;
 const BOX_H = 64;
 export const MAX_HEARTS = 3;
-
-export type Particle = {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-  max: number;
-  size: number;
-  color: string;
-  kind: 'dot' | 'puff' | 'spark' | 'ring' | 'confetti';
-  spin: number;
-  fall: number;
-};
-export type Pop = { x: number; y: number; text: string; color: string; life: number; size: number };
 
 /**
  * The runner world as plain numbers: step() moves it, the drawing code only reads it. The camera follows
@@ -48,15 +34,11 @@ export class RunnerSim {
   shield = false;
   magnet = 0;
   hurt = 0;
-  shake = 0;
-  flash = 0;
-  flashColor = '#FFFFFF';
   freeze = 0;
   boost = 0;
   state: 'run' | 'won' | 'lost' = 'run';
   endTime = 0;
-  parts: Particle[] = [];
-  pops: Pop[] = [];
+  fx = new Fx();
   events: GameSfx[] = [];
   hint: { part: string; life: number } | null = null;
   private dust = 0;
@@ -92,19 +74,19 @@ export class RunnerSim {
       h.sx = 0.82;
       h.sy = 1.2;
       this.events.push('jump');
-      this.puffs(this.heroX, h.y, 5);
+      this.fx.puffs(this.heroX, h.y, 5);
     } else if (h.jumps < 2) {
       h.vy = JUMP2;
       h.jumps = 2;
       h.spin = 0.0001;
       this.events.push('jump2');
-      this.ring(this.heroX, h.y - 10, '#FFFFFF');
+      this.fx.ring(this.heroX, h.y - 10, '#FFFFFF');
     }
   }
 
   step(rawDt: number) {
     this.time += rawDt;
-    this.stepFx(rawDt);
+    this.fx.step(rawDt, this.freeze > 0 ? 0 : this.speed * rawDt);
     if (this.freeze > 0) {
       // Hit-stop: the world holds still for a blink so a bump is felt.
       this.freeze -= rawDt;
@@ -118,7 +100,7 @@ export class RunnerSim {
       // Brake hard so the hero comes to rest just past the flag.
       this.speed = Math.max(0, this.speed - dt * 520);
       this.endTime += dt;
-      if (this.endTime < 1.2 && Math.random() < 0.5) this.confetti(this.heroX + 120 + Math.random() * 200, -10, 1);
+      if (this.endTime < 1.2 && Math.random() < 0.5) this.fx.confetti(this.heroX + 120 + Math.random() * 200, -10, 1);
     } else if (this.state === 'lost') {
       this.speed = Math.max(0, this.speed - dt * 600);
       this.endTime += dt;
@@ -158,7 +140,7 @@ export class RunnerSim {
           h.sx = 1.28;
           h.sy = 0.76;
           this.events.push('land');
-          this.puffs(this.heroX, support, 7);
+          this.fx.puffs(this.heroX, support, 7);
         }
       }
       h.y = support;
@@ -181,7 +163,7 @@ export class RunnerSim {
       this.dust -= dt;
       if (this.dust <= 0) {
         this.dust = 0.09;
-        this.puffs(this.heroX - 14, h.y, 1, 0.6);
+        this.fx.puffs(this.heroX - 14, h.y, 1, 0.6);
       }
     }
 
@@ -213,8 +195,8 @@ export class RunnerSim {
       this.state = 'won';
       this.score += 100 + this.hearts * 50;
       this.events.push('clear');
-      this.pops.push({ x: this.w / 2, y: 260, text: '+' + (100 + this.hearts * 50), color: '#FFE45C', life: 0, size: 40 });
-      this.confetti(this.w / 2, 200, 40);
+      this.fx.text(this.w / 2, 260, '+' + (100 + this.hearts * 50), '#FFE45C', 40);
+      this.fx.confetti(this.w / 2, 200, 40);
     }
   }
 
@@ -258,8 +240,8 @@ export class RunnerSim {
             else if (th.art === 'magnet') this.magnet = 9;
             else this.hearts = Math.min(MAX_HEARTS, this.hearts + 1);
             this.events.push('power');
-            this.sparks(th.x - this.dist, th.y, th.art === 'heart' ? '#FF5A7A' : th.art === 'shield' ? '#5CD6FF' : '#FF6B6B', 16);
-            this.ring(th.x - this.dist, th.y, '#FFFFFF');
+            this.fx.sparks(th.x - this.dist, th.y, th.art === 'heart' ? '#FF5A7A' : th.art === 'shield' ? '#5CD6FF' : '#FF6B6B', 16);
+            this.fx.ring(th.x - this.dist, th.y, '#FFFFFF');
           }
           break;
         }
@@ -280,7 +262,7 @@ export class RunnerSim {
               h.jumps = 1;
               this.addScore(20, th.x - this.dist, fy - 30, '#FFFFFF');
               this.events.push('spring');
-              this.puffs(th.x - this.dist, fy, 8, 1.4);
+              this.fx.puffs(th.x - this.dist, fy, 8, 1.4);
             } else this.bump(th);
           }
           break;
@@ -296,7 +278,7 @@ export class RunnerSim {
             th.squash = 1;
             this.boost = 0.6;
             this.events.push('spring');
-            this.ring(th.x - this.dist, GROUND - 20, '#FFFFFF');
+            this.fx.ring(th.x - this.dist, GROUND - 20, '#FFFFFF');
           }
           break;
         }
@@ -312,13 +294,13 @@ export class RunnerSim {
     const mult = Math.min(5, 1 + Math.floor(this.combo / 4));
     const sx = th.x - this.dist;
     this.addScore(10 * mult, sx, th.y - 24, '#FFE45C', mult > 1 ? `+${10 * mult}` : undefined);
-    this.sparks(sx, th.y, '#FFE45C', 7);
+    this.fx.sparks(sx, th.y, '#FFE45C', 7);
     this.events.push('coin');
   }
 
   private addScore(n: number, x: number, y: number, color: string, label?: string) {
     this.score += n;
-    this.pops.push({ x, y, text: label ?? `+${n}`, color, life: 0, size: 24 });
+    this.fx.text(x, y, label ?? `+${n}`, color);
   }
 
   private bump(th: Extract<Thing, { kind: 'block' | 'flyer' }>) {
@@ -328,23 +310,21 @@ export class RunnerSim {
     if (this.shield) {
       this.shield = false;
       this.events.push('shield');
-      this.sparks(x, this.hero.y - 30, '#5CD6FF', 18);
-      this.ring(this.heroX, this.hero.y - 30, '#5CD6FF');
-      this.shake = 8;
+      this.fx.sparks(x, this.hero.y - 30, '#5CD6FF', 18);
+      this.fx.ring(this.heroX, this.hero.y - 30, '#5CD6FF');
+      this.fx.shake = 8;
       this.hurt = 0.6;
       return;
     }
     this.loseHeart('#FF4D6D');
-    this.sparks(x, this.hero.y - 30, '#FFFFFF', 12);
+    this.fx.sparks(x, this.hero.y - 30, '#FFFFFF', 12);
     if (this.state === 'run') this.hero.vy = Math.min(this.hero.vy, -420);
   }
 
   private loseHeart(color: string) {
     this.hearts -= 1;
     this.hurt = 1.6;
-    this.shake = 14;
-    this.flash = 0.35;
-    this.flashColor = color;
+    this.fx.hit(14, color);
     this.freeze = 0.1;
     this.combo = 0;
     this.events.push('hurt');
@@ -354,90 +334,6 @@ export class RunnerSim {
       this.hero.vy = -700;
       this.hero.float = 0;
     }
-  }
-
-  // ---- effects ----
-
-  private stepFx(dt: number) {
-    this.shake = Math.max(0, this.shake - dt * 40);
-    this.flash = Math.max(0, this.flash - dt);
-    const scroll = this.freeze > 0 ? 0 : this.speed * dt;
-    for (const p of this.parts) {
-      p.life += dt;
-      p.x += p.vx * dt - (p.kind === 'puff' ? scroll * 0.8 : p.kind === 'confetti' ? 0 : scroll * 0.4);
-      p.y += p.vy * dt;
-      p.vy += p.fall * dt;
-      if (p.kind === 'puff') {
-        p.vx *= 0.92;
-        p.vy *= 0.92;
-      }
-      p.spin += dt * 8;
-    }
-    this.parts = this.parts.filter((p) => p.life < p.max);
-    for (const p of this.pops) {
-      p.life += dt;
-      p.y -= 50 * dt;
-    }
-    this.pops = this.pops.filter((p) => p.life < 0.9);
-  }
-
-  puffs(x: number, y: number, n: number, scale = 1) {
-    for (let i = 0; i < n; i++)
-      this.parts.push({
-        x: x + (Math.random() - 0.5) * 30,
-        y: y - 4,
-        vx: (Math.random() - 0.5) * 160 * scale,
-        vy: -30 - Math.random() * 60,
-        life: 0,
-        max: 0.35 + Math.random() * 0.25,
-        size: (8 + Math.random() * 8) * scale,
-        color: '#FFFFFF',
-        kind: 'puff',
-        spin: 0,
-        fall: 0,
-      });
-  }
-
-  sparks(x: number, y: number, color: string, n: number) {
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const v = 120 + Math.random() * 260;
-      this.parts.push({
-        x,
-        y,
-        vx: Math.cos(a) * v,
-        vy: Math.sin(a) * v - 80,
-        life: 0,
-        max: 0.4 + Math.random() * 0.3,
-        size: 3 + Math.random() * 5,
-        color,
-        kind: Math.random() < 0.4 ? 'spark' : 'dot',
-        spin: Math.random() * 6,
-        fall: 600,
-      });
-    }
-  }
-
-  ring(x: number, y: number, color: string) {
-    this.parts.push({ x, y, vx: 0, vy: 0, life: 0, max: 0.4, size: 60, color, kind: 'ring', spin: 0, fall: 0 });
-  }
-
-  confetti(x: number, y: number, n: number) {
-    const colors = ['#FF5A6E', '#FFD23F', '#3DDC97', '#4CC9F0', '#B57BFF', '#FF8FC7'];
-    for (let i = 0; i < n; i++)
-      this.parts.push({
-        x: x + (Math.random() - 0.5) * 80,
-        y,
-        vx: (Math.random() - 0.5) * 500,
-        vy: -200 - Math.random() * 400,
-        life: 0,
-        max: 1.6 + Math.random(),
-        size: 6 + Math.random() * 6,
-        color: colors[i % colors.length],
-        kind: 'confetti',
-        spin: Math.random() * 6,
-        fall: 700,
-      });
   }
 
   drain() {

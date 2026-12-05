@@ -6,7 +6,9 @@ import { pauseMusic, playSfx, startMusic, warmUpSfx } from '../audio';
 import { tapHandlers, useKeys } from '../fx';
 import type { CoverProps, LevelGameModule, LevelGameProps } from '../levels';
 import { GameView } from '../skia/GameView';
+import { drawFx } from '../skia/fx';
 import { HeroSnapshot } from '../skia/HeroSnapshot';
+import { drawOverlays, drawStar } from '../skia/hud';
 import { Ink } from '../skia/ink';
 import { H } from './course';
 import {
@@ -16,11 +18,8 @@ import {
   drawGround,
   drawHero,
   drawHud,
-  drawOverlays,
-  drawParticles,
   drawPlatforms,
   drawSpeedLines,
-  drawStar,
   drawThings,
 } from './draw';
 import { RunnerSim } from './sim';
@@ -66,20 +65,20 @@ const Game = memo(function RunnerGame({ look, width, height, level, labels, onSc
     c.save();
     c.scale(u, u);
     c.translate(0, -VIEW_TOP);
-    if (sim.shake > 0) c.translate((Math.random() - 0.5) * sim.shake, (Math.random() - 0.5) * sim.shake);
+    if (sim.fx.shake > 0) c.translate((Math.random() - 0.5) * sim.fx.shake, (Math.random() - 0.5) * sim.fx.shake);
     drawBackground(ink, theme, W, sim.dist, sim.time);
     drawGround(ink, theme, sim.course.pits, sim.dist, W);
     drawPlatforms(ink, theme, sim, W);
     drawFinish(ink, sim);
     drawThings(ink, theme, sim, W);
     drawHero(ink, sim, hero);
-    drawParticles(ink, sim);
+    drawFx(ink, sim.fx);
     drawSpeedLines(ink, sim);
     drawAir(ink, theme, W, sim.dist, sim.time);
     c.restore();
     c.save();
     c.scale(u, u);
-    drawOverlays(ink, sim, W);
+    drawOverlays(ink, sim.fx, W, H);
     drawHud(ink, sim, W, labels.title, sim.hint ? (labels.hints[sim.hint.part] ?? null) : null);
     c.restore();
   };

@@ -11,7 +11,7 @@ import { tunePlayer } from '@/music/sounds';
 
 const TAU = Math.PI * 2;
 
-type Wave = 'sine' | 'triangle' | 'square' | 'pulse' | 'saw' | 'noise';
+export type Wave = 'sine' | 'triangle' | 'square' | 'pulse' | 'saw' | 'noise';
 
 function osc(wave: Wave, phase: number, rnd: () => number): number {
   const p = phase - Math.floor(phase);
@@ -199,7 +199,8 @@ export function warmUpSfx(kinds: GameSfx[]) {
 
 export type MusicId = 'meadow' | 'desert' | 'snow';
 
-type Song = {
+/** A background music loop, written as chords and an eighth-note melody; games may bring their own. */
+export type Song = {
   bpm: number;
   /** Chord roots (MIDI) one per bar, and whether the chord is minor. */
   chords: [number, boolean][];
@@ -292,11 +293,12 @@ function renderSong(song: Song): Float32Array {
 }
 
 const MUSIC_VOLUME = 0.42;
-const songUris = new Map<MusicId, string>();
+const songUris = new Map<string, string>();
 let music: AudioPlayer | null = null;
-let playingId: MusicId | null = null;
+let playingId: string | null = null;
 
-export function startMusic(id: MusicId) {
+/** Plays a looping song: one of the built-in ones by id, or a game's own song under its own id. */
+export function startMusic(id: string, song?: Song) {
   if (playingId === id && music) {
     music.play();
     return;
@@ -304,7 +306,7 @@ export function startMusic(id: MusicId) {
   stopMusic();
   let uri = songUris.get(id);
   if (!uri) {
-    uri = saveSound(`arcade-music-${id}.wav`, encodeWav(renderSong(SONGS[id])));
+    uri = saveSound(`arcade-music-${id}.wav`, encodeWav(renderSong(song ?? SONGS[id as MusicId])));
     songUris.set(id, uri);
   }
   music = createAudioPlayer(uri);
