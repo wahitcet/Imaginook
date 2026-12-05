@@ -1,4 +1,4 @@
-import { Fredoka_400Regular, Fredoka_500Medium, Fredoka_600SemiBold, Fredoka_700Bold, useFonts } from '@expo-google-fonts/fredoka';
+import { Baloo2_400Regular, Baloo2_500Medium, Baloo2_600SemiBold, Baloo2_700Bold, useFonts } from '@expo-google-fonts/baloo-2';
 import { Stack } from 'expo-router';
 import { View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -14,7 +14,7 @@ import { TourOverlay } from '@/tour/TourOverlay';
 import { TourProvider } from '@/tour/TourProvider';
 
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({ Fredoka_400Regular, Fredoka_500Medium, Fredoka_600SemiBold, Fredoka_700Bold });
+  const [fontsLoaded] = useFonts({ Baloo2_400Regular, Baloo2_500Medium, Baloo2_600SemiBold, Baloo2_700Bold });
 
   // Keep the splash screen until the font is ready, so text never jumps between fonts.
   if (!fontsLoaded) return null;

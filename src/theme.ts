@@ -1,3 +1,4 @@
+// Baloo 2: rounded and playful like before, and it has every Turkish letter (Fredoka lacked ş, ğ, İ).
 export const colors = {
   bg: '#FFF8EC',
   card: '#FFFFFF',
@@ -28,8 +29,8 @@ export const shadow = {
 
 /** Fredoka is loaded in the root layout. Use these instead of fontWeight (Android ignores weights on custom fonts). */
 export const fonts = {
-  regular: 'Fredoka_400Regular',
-  medium: 'Fredoka_500Medium',
-  semibold: 'Fredoka_600SemiBold',
-  bold: 'Fredoka_700Bold',
+  regular: 'Baloo2_400Regular',
+  medium: 'Baloo2_500Medium',
+  semibold: 'Baloo2_600SemiBold',
+  bold: 'Baloo2_700Bold',
 } as const;
