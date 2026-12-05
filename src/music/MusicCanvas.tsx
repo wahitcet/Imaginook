@@ -1,7 +1,8 @@
-import { memo, useMemo, useState } from 'react';
-import { Animated, PanResponder, StyleSheet, View, type GestureResponderEvent } from 'react-native';
+import { memo, useEffect, useMemo, useState } from 'react';
+import { Animated, PanResponder, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 
+import { FingerTracker, frameThrottle } from '@/components/fingerTracker';
 import { pointsToPath, type Point } from '@/stories/types';
 import {
   COLS,
@@ -69,12 +70,15 @@ export function MusicCanvas({ song, width, instrument, erase, disabled, onStroke
   const k = canvasW / MUSIC_W;
   const [current, setCurrent] = useState<string | null>(null);
   // Gesture state, mutated during a drag without re-creating the responder.
-  const [live] = useState(() => ({ points: [] as Point[], lastCell: [''] }));
+  const [live] = useState(() => ({ points: [] as Point[], lastCell: [''], finger: new FingerTracker() }));
+  // The line under the finger is redrawn once per frame, not for every touch event.
+  const [redraw] = useState(() => frameThrottle(() => setCurrent(live.points.length > 0 ? pointsToPath(live.points) : null)));
+  useEffect(() => redraw.cancel, [redraw]);
 
   const responder = useMemo(() => {
-    const toSong = (e: GestureResponderEvent): Point => ({
-      x: Math.max(0, Math.min(MUSIC_W, e.nativeEvent.locationX / k)),
-      y: Math.max(0, Math.min(MUSIC_H, e.nativeEvent.locationY / k)),
+    const toSong = (p: { x: number; y: number }): Point => ({
+      x: Math.max(0, Math.min(MUSIC_W, p.x / k)),
+      y: Math.max(0, Math.min(MUSIC_H, p.y / k)),
     });
     const touch = (p: Point) => {
       const [col, row] = cellAt(p);
@@ -101,6 +105,8 @@ export function MusicCanvas({ song, width, instrument, erase, disabled, onStroke
       }
       live.points.splice(0);
       live.lastCell.splice(0, 1, '');
+      live.finger.end();
+      redraw.cancel();
       setCurrent(null);
     };
     return PanResponder.create({
@@ -108,21 +114,23 @@ export function MusicCanvas({ song, width, instrument, erase, disabled, onStroke
       onMoveShouldSetPanResponder: () => !disabled,
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (e) => {
-        const p = toSong(e);
+        const p = toSong(live.finger.start(e, canvasW));
         live.points.splice(0, live.points.length, p);
-        if (!erase) setCurrent(pointsToPath(live.points));
+        if (!erase) redraw.flush();
         touch(p);
       },
       onPanResponderMove: (e) => {
-        const p = toSong(e);
+        const at = live.finger.move(e);
+        if (!at) return; // another finger or a resting palm
+        const p = toSong(at);
         live.points.push(p);
-        if (!erase) setCurrent(pointsToPath(live.points));
+        if (!erase) redraw.schedule();
         touch(p);
       },
       onPanResponderRelease: finish,
       onPanResponderTerminate: finish,
     });
-  }, [k, erase, disabled, instrument, song.strokes, onStroke, onErase, onNote, live]);
+  }, [k, canvasW, erase, disabled, instrument, song.strokes, onStroke, onErase, onNote, live, redraw]);
 
   const rowH = MUSIC_H / ROWS;
   const colW = MUSIC_W / COLS;

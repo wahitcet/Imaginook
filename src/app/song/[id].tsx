@@ -42,19 +42,15 @@ export default function SoundPainter() {
   const [playhead] = useState(() => new Animated.Value(0));
   const [bounce] = useState(() => new Animated.Value(0));
   const animation = useRef<Animated.CompositeAnimation | null>(null);
+  const clock = useRef<ReturnType<typeof setInterval> | null>(null);
   const player = useAudioPlayer(null);
 
-  useEffect(() => warmUpInstrument(instrument), [instrument]);
-  useEffect(() => releaseNotePlayers, []);
-
-  // Light up the notes under the play line, and let the creature sing them.
+  // Note players are only loaded while the child draws; during a song they are let go so the
+  // song has the sound system to itself.
   useEffect(() => {
-    const listener = playhead.addListener(({ value }) => {
-      const col = Math.min(COLS - 1, Math.floor(value));
-      setActiveCol((prev) => (prev === col ? prev : col));
-    });
-    return () => playhead.removeListener(listener);
-  }, [playhead]);
+    if (!playing) warmUpInstrument(instrument);
+  }, [instrument, playing]);
+  useEffect(() => releaseNotePlayers, []);
 
   // Dance while the music plays.
   useEffect(() => {
@@ -74,6 +70,8 @@ export default function SoundPainter() {
   }, [playing, song, bounce]);
 
   const stop = useCallback(() => {
+    if (clock.current) clearInterval(clock.current);
+    clock.current = null;
     animation.current?.stop();
     animation.current = null;
     player.pause();
@@ -122,24 +120,44 @@ export default function SoundPainter() {
       stop();
       return;
     }
+    releaseNotePlayers();
     player.replace(songUri(song));
     player.play();
     setPlaying(true);
     playhead.setValue(0);
-    const anim = Animated.timing(playhead, {
-      toValue: COLS,
-      duration: COLS * stepSeconds(song.tempo) * 1000,
-      easing: Easing.linear,
-      useNativeDriver: false,
-    });
-    animation.current = anim;
-    anim.start(({ finished }) => {
-      if (finished) {
-        animation.current = null;
-        setPlaying(false);
-        setActiveCol(null);
+    // The play line follows the music itself, not a separate timer: it waits for the sound to
+    // really start (slow tablets need a moment) and then glides on the native side, so a busy
+    // app can never make the line and the music drift apart.
+    const step = stepSeconds(song.tempo);
+    const total = COLS * step;
+    const askedAt = Date.now();
+    let started = false;
+    clock.current = setInterval(() => {
+      const t = player.currentTime;
+      if (!started) {
+        if (t <= 0) {
+          if (Date.now() - askedAt > 4000) stop(); // the sound never came: give up quietly
+          return;
+        }
+        started = true;
+        playhead.setValue(t / step);
+        const anim = Animated.timing(playhead, {
+          toValue: COLS,
+          duration: Math.max(0, (total - t) * 1000),
+          easing: Easing.linear,
+          useNativeDriver: true,
+        });
+        animation.current = anim;
+        anim.start();
       }
-    });
+      if (t >= total || !player.playing) {
+        stop();
+        return;
+      }
+      // Light up the notes under the play line, and let the creature sing them.
+      const col = Math.min(COLS - 1, Math.floor(t / step));
+      setActiveCol((prev) => (prev === col ? prev : col));
+    }, 40);
   };
 
   const setTempo = (tempo: TempoId) => {

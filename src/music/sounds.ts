@@ -29,8 +29,18 @@ function notePlayer(instrument: InstrumentId, row: number): AudioPlayer {
   return player;
 }
 
-/** Loads every note of an instrument ahead of time, so the first touch already sounds. */
+/**
+ * Loads every note of an instrument ahead of time, so the first touch already sounds.
+ * Only one instrument stays loaded: every player holds an Android audio track, and with dozens
+ * of them open (all instruments x all notes) tablets start dropping and stuttering sound.
+ */
 export function warmUpInstrument(instrument: InstrumentId) {
+  players.forEach((p, key) => {
+    if (!key.startsWith(`${instrument}-`)) {
+      p.remove();
+      players.delete(key);
+    }
+  });
   for (let row = 0; row < ROWS; row++) notePlayer(instrument, row);
 }
 

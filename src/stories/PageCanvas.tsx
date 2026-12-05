@@ -1,7 +1,8 @@
-import { memo, useMemo, useState } from 'react';
-import { Image, PanResponder, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { memo, useEffect, useMemo, useState } from 'react';
+import { Image, PanResponder, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, G, Mask, Path, Rect } from 'react-native-svg';
 
+import { FingerTracker, frameThrottle } from '@/components/fingerTracker';
 import { CREATURE_ASPECT, CreatureView } from '@/creatures/CreatureView';
 import { fonts } from '@/theme';
 import { boundsOf, moveStroke, neatShape, pathPoints, strokeAt } from './geometry';
@@ -138,16 +139,19 @@ export function PageCanvas({
   const picture = hasPicture(page);
   const [current, setCurrent] = useState<string | null>(null);
   // The stroke being drawn; mutated during the gesture without re-creating the responder.
-  const [live] = useState(() => ({ points: [] as Point[] }));
+  const [live] = useState(() => ({ points: [] as Point[], finger: new FingerTracker() }));
+  // The line under the finger is redrawn once per frame, not for every touch event.
+  const [redraw] = useState(() => frameThrottle(() => setCurrent(live.points.length > 0 ? pointsToPath(live.points) : null)));
+  useEffect(() => redraw.cancel, [redraw]);
   // A sticker's size while it is being pinched or dragged by its handle, before it is saved.
   const [liveScale, setLiveScale] = useState<{ id: string; scale: number } | null>(null);
   // How far the chosen line has been dragged so far, in page units.
   const [strokeDrag, setStrokeDrag] = useState<{ dx: number; dy: number } | null>(null);
 
   const drawResponder = useMemo(() => {
-    const toCanvas = (e: GestureResponderEvent): Point => ({
-      x: Math.max(0, Math.min(CANVAS_W, e.nativeEvent.locationX / k)),
-      y: Math.max(0, Math.min(CANVAS_H, e.nativeEvent.locationY / k)),
+    const toCanvas = (p: { x: number; y: number }): Point => ({
+      x: Math.max(0, Math.min(CANVAS_W, p.x / k)),
+      y: Math.max(0, Math.min(CANVAS_H, p.y / k)),
     });
     const tool = brush?.tool ?? 'pen';
     const finish = () => {
@@ -156,6 +160,8 @@ export function PageCanvas({
         onStroke?.({ d: neat ?? pointsToPath(live.points), color: brush.color, width: brush.width, erase: tool === 'eraser' || undefined });
       }
       live.points.splice(0);
+      live.finger.end();
+      redraw.cancel();
       setCurrent(null);
     };
     return PanResponder.create({
@@ -163,28 +169,30 @@ export function PageCanvas({
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (e) => {
-        const p = toCanvas(e);
+        const p = toCanvas(live.finger.start(e, width));
         live.points.splice(0, live.points.length, p);
         if (tool === 'select') {
           // Fingers are wide: be generous about what counts as touching a line.
           onSelectStroke?.(strokeAt(page.strokes, p, 6 + 10 / k));
           setStrokeDrag(null);
         } else if (tool !== 'fill') {
-          setCurrent(pointsToPath(live.points));
+          redraw.flush();
         }
       },
       onPanResponderMove: (e) => {
+        const at = live.finger.move(e);
+        if (!at) return; // another finger or a resting palm
         if (tool === 'select') {
           // Measured from where the finger started, so it stays right even if the page re-renders mid-drag.
-          const p = toCanvas(e);
+          const p = toCanvas(at);
           const start = live.points[0];
           if (start) live.points.splice(1, 1, p);
           if (start) setStrokeDrag({ dx: p.x - start.x, dy: p.y - start.y });
           return;
         }
         if (tool === 'fill') return;
-        live.points.push(toCanvas(e));
-        setCurrent(pointsToPath(live.points));
+        live.points.push(toCanvas(at));
+        redraw.schedule();
       },
       onPanResponderRelease: () => {
         const [start, end] = live.points;
@@ -201,7 +209,7 @@ export function PageCanvas({
         finish();
       },
     });
-  }, [k, brush, onStroke, live, page.strokes, onFill, onSelectStroke, onMoveStroke]);
+  }, [k, width, brush, onStroke, live, redraw, page.strokes, onFill, onSelectStroke, onMoveStroke]);
 
   // Two fingers anywhere on the page resize the chosen sticker; a tap on empty page lets it go.
   const selected = page.stickers.find((st) => st.id === selectedSticker);

@@ -190,8 +190,15 @@ export function songSeconds(tempo: TempoId): number {
 export function mixSong(events: NoteEvent[], tempo: TempoId): Float32Array {
   const step = stepSeconds(tempo);
   const out = new Float32Array(Math.ceil(songSeconds(tempo) * SAMPLE_RATE));
+  // A song repeats the same few notes many times: make each one only once.
+  const made = new Map<string, Float32Array>();
   for (const e of events) {
-    const note = noteSamples(e.instrument, e.row);
+    const key = `${e.instrument}-${e.row}`;
+    let note = made.get(key);
+    if (!note) {
+      note = noteSamples(e.instrument, e.row);
+      made.set(key, note);
+    }
     const start = Math.floor(e.col * step * SAMPLE_RATE);
     const n = Math.min(note.length, out.length - start);
     for (let i = 0; i < n; i++) out[start + i] += note[i] * 0.5;
