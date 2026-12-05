@@ -16,20 +16,28 @@ import { STAGE_H, STAGE_W, usesKeys, type Backdrop, type DistOmit, type Key, typ
 import { playNote, releaseNotePlayers } from '@/music/sounds';
 import type { InstrumentId } from '@/music/types';
 import { useAppStore } from '@/store/AppStore';
+import { useTourContext } from '@/tour/TourProvider';
 import { useCodeStore } from '@/store/CodeStore';
 import { useStoryStore } from '@/store/StoryStore';
 import { colors, fonts, radius, shadow } from '@/theme';
 
 export default function GameStudioScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, first } = useLocalSearchParams<{ id: string; first?: string }>();
   const { games } = useCodeStore();
   const game = games.find((g) => g.id === id);
   if (!game) return <Redirect href="/code" />;
-  return <Studio project={game} />;
+  return <Studio project={game} first={first === '1'} />;
 }
 
-function Studio({ project }: { project: GameProject }) {
+function Studio({ project, first }: { project: GameProject; first: boolean }) {
   const { t, creatures } = useAppStore();
+  const { target: tourTarget, emit, start: startTour } = useTourContext();
+  // Opened from "make my first game": the step-by-step guide builds it together with the child.
+  useEffect(() => {
+    if (!first) return;
+    const timer = setTimeout(() => startTour('firstGame'), 700);
+    return () => clearTimeout(timer);
+  }, [first, startTour]);
   const { stories } = useStoryStore();
   const { updateGame, deleteGame } = useCodeStore();
   const { width, height } = useWindowDimensions();
@@ -102,6 +110,7 @@ function Studio({ project }: { project: GameProject }) {
   }, [engine, running]);
 
   const start = () => {
+    emit('start');
     engine?.stop();
     const g = makeGame(project);
     setEngine(g);
@@ -249,7 +258,12 @@ function Studio({ project }: { project: GameProject }) {
 
   const controls = (
     <View style={s.controls}>
-      <Pressable onPress={running ? stop : start} style={({ pressed }) => [s.play, running && s.stopBtn, pressed && s.pressed]} accessibilityRole="button">
+      <Pressable
+        ref={tourTarget('studio.start')}
+        onPress={running ? stop : start}
+        style={({ pressed }) => [s.play, running && s.stopBtn, pressed && s.pressed]}
+        accessibilityRole="button"
+      >
         <Text style={s.playText}>{running ? `⏹ ${t('code.stop')}` : `🚩 ${t('game.start')}`}</Text>
       </Pressable>
       <Pressable
@@ -267,7 +281,7 @@ function Studio({ project }: { project: GameProject }) {
   );
 
   const strip = (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.strip}>
+    <ScrollView ref={tourTarget('studio.strip')} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.strip}>
       <Pressable onPress={() => setTarget('stage')} style={[s.stripItem, target === 'stage' && s.stripOn]} accessibilityRole="button">
         <View style={s.stripStage} pointerEvents="none">
           <BackdropView backdrop={project.backdrops[0]} width={52} stories={stories} />
@@ -338,6 +352,7 @@ function Studio({ project }: { project: GameProject }) {
 
   return (
     <Screen
+      tour={first ? undefined : 'studio'}
       title={project.title}
       right={
         <Pressable
@@ -353,7 +368,9 @@ function Studio({ project }: { project: GameProject }) {
       {threeCols ? (
         <View style={s.row}>
           <ScrollView style={{ width: stageWidth + 24, flexGrow: 0 }} contentContainerStyle={s.left}>
-            {stageView(stageWidth)}
+            <View ref={tourTarget('studio.stage')} collapsable={false}>
+              {stageView(stageWidth)}
+            </View>
             {controls}
             {running && pad && <GamePad game={engine} size={50} />}
             {strip}
@@ -367,12 +384,16 @@ function Studio({ project }: { project: GameProject }) {
           <View style={s.top}>
             {compact ? (
               <View style={s.compactRow}>
-                {stageView(stageWidth)}
+                <View ref={tourTarget('studio.stage')} collapsable={false}>
+                  {stageView(stageWidth)}
+                </View>
                 <View style={s.compactSide}>{controls}</View>
               </View>
             ) : (
               <>
-                {stageView(stageWidth)}
+                <View ref={tourTarget('studio.stage')} collapsable={false}>
+                  {stageView(stageWidth)}
+                </View>
                 {controls}
               </>
             )}

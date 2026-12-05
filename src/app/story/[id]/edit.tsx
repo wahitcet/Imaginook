@@ -8,6 +8,7 @@ import Svg from 'react-native-svg';
 
 import { STICKER_PACK_IDS, STICKER_PACKS, stickerRewardId } from '@/rewards/catalog';
 import { useAppStore } from '@/store/AppStore';
+import { useTourContext } from '@/tour/TourProvider';
 import { useStoryStore } from '@/store/StoryStore';
 import { useSongStore } from '@/store/SongStore';
 import { deleteAudioFile } from '@/stories/files';
@@ -53,6 +54,7 @@ function withPaint(strokes: Stroke[], i: number, fn: (st: Stroke) => Stroke): St
 export default function StoryEditor() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, creatures, isOpen } = useAppStore();
+  const { target, emit } = useTourContext();
   const { stories, updateStory, deleteStory } = useStoryStore();
   const { songs } = useSongStore();
   const { width: screenWidth } = useWindowDimensions();
@@ -87,10 +89,15 @@ export default function StoryEditor() {
     [story, page, index, updateStory],
   );
 
-  const onStroke = useCallback((stroke: Stroke) => changePage((p) => ({ ...p, strokes: [...p.strokes, stroke] })), [changePage]);
+  const onStroke = useCallback(
+    (stroke: Stroke) => {
+      changePage((p) => ({ ...p, strokes: [...p.strokes, stroke] }));
+      emit('story.stroke');
+    },
+    [changePage, emit],
+  );
   const onMoveSticker = useCallback(
-    (stickerId: string, x: number, y: number) =>
-      changePage((p) => ({ ...p, stickers: p.stickers.map((st) => (st.id === stickerId ? { ...st, x, y } : st)) })),
+    (stickerId: string, x: number, y: number) => changePage((p) => ({ ...p, stickers: p.stickers.map((st) => (st.id === stickerId ? { ...st, x, y } : st)) })),
     [changePage],
   );
 
@@ -286,9 +293,10 @@ export default function StoryEditor() {
 
   return (
     <Screen
+      tour="storyEdit"
       title={story.title}
       right={
-        <View style={s.headerButtons}>
+        <View ref={target('story.header')} style={s.headerButtons}>
           <RoundButton emoji="🗑️" label={t('editor.deleteStory')} onPress={deleteWholeStory} />
           <RoundButton
             emoji="🎵"
@@ -314,7 +322,7 @@ export default function StoryEditor() {
       }
     >
       <KeyboardAvoidingView behavior="height" style={s.flex}>
-        <View style={s.pageBar}>
+        <View ref={target('story.pages')} style={s.pageBar}>
           <RoundButton emoji="◀️" label="<" onPress={() => goTo(index - 1)} disabled={index === 0} />
           <Text style={s.pageLabel}>{t('editor.page', { n: String(index + 1), total: String(story.pages.length) })}</Text>
           {isLast ? (
@@ -331,7 +339,7 @@ export default function StoryEditor() {
           <PageTip key={page.id} story={story} index={index} onClose={() => setShowTips(false)} />
         )}
 
-        <View style={s.canvasFrame}>
+        <View ref={target('story.canvas')} style={s.canvasFrame}>
           <PageCanvas
             page={page}
             width={canvasWidth}
@@ -349,7 +357,7 @@ export default function StoryEditor() {
           />
         </View>
 
-        <View style={s.modes}>
+        <View ref={target('story.modes')} style={s.modes}>
           {(
             [
               ['draw', '🖍️', 'editor.draw'],
@@ -373,7 +381,7 @@ export default function StoryEditor() {
           ))}
         </View>
 
-        <ScrollView style={s.flex} contentContainerStyle={s.panel} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={target('story.panel')} style={s.flex} contentContainerStyle={s.panel} keyboardShouldPersistTaps="handled">
           {mode === 'draw' && (
             <>
               <View style={s.toolRow}>
@@ -455,10 +463,20 @@ export default function StoryEditor() {
               )}
               {brush.tool === 'pen' && brush.neat && <Text style={s.hint}>{t('editor.neatHint')}</Text>}
               <View style={s.toolRow}>
-                <Pressable onPress={undo} disabled={history.length === 0} style={[s.tool, history.length === 0 && s.toolOff]} accessibilityLabel={t('lab.undo')}>
+                <Pressable
+                  onPress={undo}
+                  disabled={history.length === 0}
+                  style={[s.tool, history.length === 0 && s.toolOff]}
+                  accessibilityLabel={t('lab.undo')}
+                >
                   <Text style={s.toolEmoji}>↩️</Text>
                 </Pressable>
-                <Pressable onPress={redo} disabled={future.length === 0} style={[s.tool, future.length === 0 && s.toolOff]} accessibilityLabel={t('editor.redo')}>
+                <Pressable
+                  onPress={redo}
+                  disabled={future.length === 0}
+                  style={[s.tool, future.length === 0 && s.toolOff]}
+                  accessibilityLabel={t('editor.redo')}
+                >
                   <Text style={s.toolEmoji}>↪️</Text>
                 </Pressable>
                 <Pressable
@@ -473,7 +491,11 @@ export default function StoryEditor() {
                   <Text style={s.toolEmoji}>🖼️</Text>
                 </Pressable>
               </View>
-              <Pressable onPress={() => setShowHow(!showHow)} style={({ pressed }) => [s.howButton, showHow && s.howButtonOn, pressed && s.pressed]} accessibilityRole="button">
+              <Pressable
+                onPress={() => setShowHow(!showHow)}
+                style={({ pressed }) => [s.howButton, showHow && s.howButtonOn, pressed && s.pressed]}
+                accessibilityRole="button"
+              >
                 <Text style={s.howButtonText}>✏️ {t('how.open')}</Text>
               </Pressable>
               {showHow && <HowToDraw color={brush.color} />}
@@ -534,7 +556,12 @@ export default function StoryEditor() {
                       />
                     )}
                     <TextButton label="🗑️" onPress={removeSticker} />
-                    <Pressable onPress={undo} disabled={history.length === 0} style={[s.tool, history.length === 0 && s.toolOff]} accessibilityLabel={t('lab.undo')}>
+                    <Pressable
+                      onPress={undo}
+                      disabled={history.length === 0}
+                      style={[s.tool, history.length === 0 && s.toolOff]}
+                      accessibilityLabel={t('lab.undo')}
+                    >
                       <Text style={s.toolEmoji}>↩️</Text>
                     </Pressable>
                   </View>
@@ -634,7 +661,19 @@ export default function StoryEditor() {
   );
 }
 
-function RoundButton({ emoji, label, onPress, disabled, color = colors.card }: { emoji: string; label: string; onPress: () => void; disabled?: boolean; color?: string }) {
+function RoundButton({
+  emoji,
+  label,
+  onPress,
+  disabled,
+  color = colors.card,
+}: {
+  emoji: string;
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  color?: string;
+}) {
   return (
     <Pressable
       onPress={onPress}
@@ -696,7 +735,17 @@ const s = StyleSheet.create({
   },
   toolActive: { borderColor: colors.primary, backgroundColor: '#F1ECFF' },
   toolOff: { opacity: 0.35 },
-  toolChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, height: 46, borderRadius: 16, backgroundColor: colors.card, borderWidth: 3, borderColor: colors.line },
+  toolChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 12,
+    height: 46,
+    borderRadius: 16,
+    backgroundColor: colors.card,
+    borderWidth: 3,
+    borderColor: colors.line,
+  },
   toolChipActive: { borderColor: colors.primary, backgroundColor: '#F1ECFF' },
   toolChipEmoji: { fontSize: 20 },
   toolChipText: { fontSize: 15, fontFamily: fonts.bold, color: colors.ink },
@@ -708,17 +757,52 @@ const s = StyleSheet.create({
   hint: { fontSize: 16, fontFamily: fonts.semibold, color: colors.inkSoft },
   trayTitle: { fontSize: 17, fontFamily: fonts.bold, color: colors.ink },
   tray: { gap: 10 },
-  scene: { alignItems: 'center', gap: 4, padding: 4, borderRadius: radius.sm, borderWidth: 3, borderColor: colors.line, backgroundColor: colors.card, overflow: 'hidden' },
+  scene: {
+    alignItems: 'center',
+    gap: 4,
+    padding: 4,
+    borderRadius: radius.sm,
+    borderWidth: 3,
+    borderColor: colors.line,
+    backgroundColor: colors.card,
+    overflow: 'hidden',
+  },
   sceneSelected: { borderColor: colors.primary },
   sceneName: { fontSize: 13, fontFamily: fonts.bold, color: colors.ink },
   spaced: { marginTop: 8 },
-  bubbleInput: { backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 3, borderColor: colors.primary, paddingHorizontal: 14, paddingVertical: 10, fontSize: 19, fontFamily: fonts.bold, color: colors.ink },
-  howButton: { alignSelf: 'flex-start', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.line },
+  bubbleInput: {
+    backgroundColor: colors.card,
+    borderRadius: radius.md,
+    borderWidth: 3,
+    borderColor: colors.primary,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 19,
+    fontFamily: fonts.bold,
+    color: colors.ink,
+  },
+  howButton: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 999,
+    backgroundColor: colors.card,
+    borderWidth: 2,
+    borderColor: colors.line,
+  },
   howButtonOn: { borderColor: colors.primary, backgroundColor: '#F1ECFF' },
   howButtonText: { fontSize: 15, fontFamily: fonts.bold, color: colors.ink },
   morePacks: { alignSelf: 'flex-start', backgroundColor: colors.sun, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10 },
   morePacksText: { fontSize: 15, fontFamily: fonts.bold, color: colors.ink },
-  textButton: { paddingHorizontal: 14, height: 50, borderRadius: 16, backgroundColor: colors.card, justifyContent: 'center', borderWidth: 3, borderColor: colors.line },
+  textButton: {
+    paddingHorizontal: 14,
+    height: 50,
+    borderRadius: 16,
+    backgroundColor: colors.card,
+    justifyContent: 'center',
+    borderWidth: 3,
+    borderColor: colors.line,
+  },
   textButtonLabel: { fontSize: 16, fontFamily: fonts.bold, color: colors.ink },
   textInput: {
     minHeight: 110,

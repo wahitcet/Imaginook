@@ -7,6 +7,7 @@ import { playNote, releaseNotePlayers } from '@/music/sounds';
 import { REWARDS, type Reward } from '@/rewards/catalog';
 import { RewardPreview, rewardName } from '@/rewards/RewardPreview';
 import { useAppStore } from '@/store/AppStore';
+import { useTourContext } from '@/tour/TourProvider';
 import { colors, fonts, radius, shadow } from '@/theme';
 
 type Tab = 'part' | 'shine' | 'stickers' | 'instrument';
@@ -19,6 +20,7 @@ const TABS: { key: Tab; emoji: string; label: TranslationKey }[] = [
 
 export default function Treasure() {
   const { t, stars, isOpen, unlock } = useAppStore();
+  const { target } = useTourContext();
   const [tab, setTab] = useState<Tab>('part');
   const [opened, setOpened] = useState<Reward | null>(null);
   const [pop] = useState(() => new Animated.Value(0));
@@ -41,9 +43,9 @@ export default function Treasure() {
   };
 
   return (
-    <Screen title={t('treasure.title')}>
+    <Screen title={t('treasure.title')} tour="treasure">
       <ScrollView contentContainerStyle={s.content}>
-        <View style={s.starsBox}>
+        <View ref={target('treasure.stars')} style={s.starsBox}>
           <Text style={s.starsBig}>⭐ {stars}</Text>
           <Text style={s.starsHint}>{t('treasure.hint')}</Text>
         </View>
@@ -59,7 +61,7 @@ export default function Treasure() {
           ))}
         </View>
 
-        <View style={s.grid}>
+        <View ref={target('treasure.list')} style={s.grid}>
           {items.map((reward) => {
             const owned = isOpen(reward.id);
             const affordable = stars >= reward.cost;
@@ -115,7 +117,16 @@ const s = StyleSheet.create({
   starsBig: { fontSize: 38, fontFamily: fonts.bold, color: colors.ink },
   starsHint: { fontSize: 15, fontFamily: fonts.semibold, color: colors.ink, textAlign: 'center' },
   tabs: { flexDirection: 'row', gap: 8 },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: radius.md, backgroundColor: colors.card, borderWidth: 3, borderColor: 'transparent', ...shadow },
+  tab: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderRadius: radius.md,
+    backgroundColor: colors.card,
+    borderWidth: 3,
+    borderColor: 'transparent',
+    ...shadow,
+  },
   tabActive: { borderColor: colors.primary, backgroundColor: colors.primary },
   tabEmoji: { fontSize: 22 },
   tabLabel: { fontSize: 13, fontFamily: fonts.bold, color: colors.ink },
@@ -127,11 +138,28 @@ const s = StyleSheet.create({
   lock: { position: 'absolute', right: -4, top: -4, fontSize: 22 },
   name: { fontSize: 15, fontFamily: fonts.bold, color: colors.ink },
   owned: { fontSize: 14, fontFamily: fonts.bold, color: '#1B9E6B', paddingVertical: 8 },
-  buy: { backgroundColor: colors.primary, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 3, borderBottomColor: 'rgba(0,0,0,0.2)' },
+  buy: {
+    backgroundColor: colors.primary,
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderBottomWidth: 3,
+    borderBottomColor: 'rgba(0,0,0,0.2)',
+  },
   buyOff: { backgroundColor: colors.line },
   buyText: { fontSize: 15, fontFamily: fonts.bold, color: '#FFFFFF' },
   need: { fontSize: 12, fontFamily: fonts.semibold, color: colors.inkSoft },
-  overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(43,45,66,0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  overlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(43,45,66,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
   popup: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 24, alignItems: 'center', gap: 12, width: '100%', maxWidth: 360 },
   popupTitle: { fontSize: 24, fontFamily: fonts.bold, color: colors.ink, textAlign: 'center' },
   popupName: { fontSize: 20, fontFamily: fonts.bold, color: colors.primary },

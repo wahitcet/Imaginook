@@ -11,12 +11,14 @@ import { blankGame, countGameBlocks, type GameProject } from '@/game/types';
 import { useAppStore } from '@/store/AppStore';
 import { useCodeStore } from '@/store/CodeStore';
 import { useStoryStore } from '@/store/StoryStore';
+import { useTourContext } from '@/tour/TourProvider';
 import { colors, fonts, radius, shadow } from '@/theme';
 
 export default function CodeWorkshop() {
   const { t, friend, codeSolved, creatures } = useAppStore();
   const { games, createGame } = useCodeStore();
   const { stories } = useStoryStore();
+  const { target } = useTourContext();
   const look = friend?.look ?? DEFAULT_LOOK;
   const nextUp = LESSONS.find((l) => !codeSolved.includes(l.id));
 
@@ -25,10 +27,15 @@ export default function CodeWorkshop() {
     router.push(`/code/game/${game.id}`);
   };
   const newGame = () => open(blankGame(t('game.defaultTitle', { name: friend?.name ?? '' }).trim(), friend?.id ?? null));
+  const firstGame = () => {
+    const game = blankGame(t('game.defaultTitle', { name: friend?.name ?? '' }).trim(), friend?.id ?? null);
+    createGame(game);
+    router.push(`/code/game/${game.id}?first=1`);
+  };
   const fromTemplate = (id: TemplateId) => open(makeTemplate(id, t, friend?.id ?? null));
 
   return (
-    <Screen title={t('section.code')}>
+    <Screen title={t('section.code')} tour="code">
       <ScrollView contentContainerStyle={s.content}>
         <View style={s.hello}>
           <CreatureView look={look} size={96} />
@@ -38,10 +45,18 @@ export default function CodeWorkshop() {
         </View>
 
         <Text style={s.heading}>🎮 {t('game.studio')}</Text>
+        <Pressable ref={target('code.first')} onPress={firstGame} style={({ pressed }) => [s.first, pressed && s.pressed]} accessibilityRole="button">
+          <Text style={s.firstEmoji}>🧑‍🏫</Text>
+          <View style={s.flex}>
+            <Text style={s.firstTitle}>{t('tour.firstCard')}</Text>
+            <Text style={s.firstText}>{t('tour.firstCardText')}</Text>
+          </View>
+          <Text style={s.arrow}>→</Text>
+        </Pressable>
         <BigButton label={t('game.newGame')} emoji="✨" onPress={newGame} color={colors.mint} textColor={colors.ink} />
 
         <Text style={s.sub}>{t('game.samples')}</Text>
-        <View style={s.templates}>
+        <View ref={target('code.samples')} style={s.templates}>
           {TEMPLATES.map((tpl) => (
             <Pressable key={tpl.id} onPress={() => fromTemplate(tpl.id)} style={({ pressed }) => [s.template, pressed && s.pressed]} accessibilityRole="button">
               <Text style={s.templateEmoji}>{tpl.emoji}</Text>
@@ -77,7 +92,7 @@ export default function CodeWorkshop() {
           </Pressable>
         ))}
 
-        <Text style={s.heading}>
+        <Text ref={target('code.lessons')} style={s.heading}>
           📚 {t('code.lessons')} · {codeSolved.filter((id) => LESSONS.some((l) => l.id === id)).length}/{LESSONS.length}
         </Text>
         <Text style={s.sub}>{nextUp ? t('code.welcome') : t('code.welcomeDone')}</Text>
@@ -127,6 +142,21 @@ const s = StyleSheet.create({
   bubbleText: { fontSize: 16, lineHeight: 22, fontFamily: fonts.semibold, color: colors.ink },
   heading: { fontSize: 22, fontFamily: fonts.bold, color: colors.ink, marginTop: 8 },
   sub: { fontSize: 16, lineHeight: 21, fontFamily: fonts.bold, color: colors.inkSoft },
+  flex: { flex: 1 },
+  first: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FFF4C2',
+    borderRadius: radius.md,
+    padding: 14,
+    borderWidth: 3,
+    borderColor: colors.sun,
+    ...shadow,
+  },
+  firstEmoji: { fontSize: 36 },
+  firstTitle: { fontSize: 19, fontFamily: fonts.bold, color: colors.ink },
+  firstText: { fontSize: 14, fontFamily: fonts.medium, color: colors.inkSoft },
   templates: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   template: { flexBasis: '30%', flexGrow: 1, minWidth: 150, backgroundColor: colors.card, borderRadius: radius.md, padding: 12, gap: 4, ...shadow },
   templateEmoji: { fontSize: 34 },

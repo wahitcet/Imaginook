@@ -9,15 +9,16 @@ import type { TranslationKey } from '@/i18n';
 import { dayKey } from '@/quests/quests';
 import { useAppStore } from '@/store/AppStore';
 import { colors, radius, shadow, fonts } from '@/theme';
+import { useFirstVisitTour, useTourContext } from '@/tour/TourProvider';
 
-type Section = { key: TranslationKey; emoji: string; color: string; href?: '/lab' | '/stories' | '/songs' | '/quests' | '/code' };
+type Section = { key: TranslationKey; tour: string; emoji: string; color: string; href?: '/lab' | '/stories' | '/songs' | '/quests' | '/code' };
 
 const SECTIONS: Section[] = [
-  { key: 'section.lab', emoji: '🧪', color: colors.mint, href: '/lab' },
-  { key: 'section.story', emoji: '📖', color: colors.sky, href: '/stories' },
-  { key: 'section.sound', emoji: '🎵', color: colors.coral, href: '/songs' },
-  { key: 'section.quest', emoji: '⭐', color: colors.sun, href: '/quests' },
-  { key: 'section.code', emoji: '🤖', color: '#B39DFF', href: '/code' },
+  { key: 'section.lab', tour: 'home.lab', emoji: '🧪', color: colors.mint, href: '/lab' },
+  { key: 'section.story', tour: 'home.story', emoji: '📖', color: colors.sky, href: '/stories' },
+  { key: 'section.sound', tour: 'home.sound', emoji: '🎵', color: colors.coral, href: '/songs' },
+  { key: 'section.quest', tour: 'home.quest', emoji: '⭐', color: colors.sun, href: '/quests' },
+  { key: 'section.code', tour: 'home.code', emoji: '🤖', color: '#B39DFF', href: '/code' },
 ];
 
 const LOGO_COLORS = [colors.primary, colors.coral, colors.sun, colors.mint, colors.sky, colors.pink];
@@ -37,12 +38,27 @@ function Logo() {
 export default function Home() {
   const { t, friend, creatures, stars, quests } = useAppStore();
   const questsDone = quests.day === dayKey() ? quests.done.length : 0;
+  const { target, start, emit } = useTourContext();
+  useFirstVisitTour(friend ? 'home' : 'welcome');
 
   const topBar = (
     <View style={s.topBar}>
       <Logo />
       <View style={s.topRight}>
-        <Pressable onPress={() => router.push('/treasure')} style={({ pressed }) => [s.starPill, pressed && s.pressed]} accessibilityRole="button">
+        <Pressable
+          onPress={() => start(friend ? 'home' : 'welcome')}
+          style={({ pressed }) => [s.gear, pressed && s.pressed]}
+          accessibilityRole="button"
+          hitSlop={8}
+        >
+          <Text style={s.gearText}>❓</Text>
+        </Pressable>
+        <Pressable
+          ref={target('home.stars')}
+          onPress={() => router.push('/treasure')}
+          style={({ pressed }) => [s.starPill, pressed && s.pressed]}
+          accessibilityRole="button"
+        >
           <Text style={s.starText}>⭐ {stars}</Text>
         </Pressable>
         <Pressable onPress={() => router.push('/settings')} style={s.gear} accessibilityRole="button" hitSlop={8}>
@@ -64,7 +80,17 @@ export default function Home() {
           </View>
           <Text style={s.welcomeTitle}>{t('home.welcomeTitle')}</Text>
           <Text style={s.welcomeText}>{t('home.welcomeText')}</Text>
-          <BigButton label={t('home.createFirst')} emoji="🧪" onPress={() => router.push('/lab')} color={colors.mint} />
+          <View ref={target('home.createFirst')} collapsable={false}>
+            <BigButton
+              label={t('home.createFirst')}
+              emoji="🧪"
+              onPress={() => {
+                emit('nav:lab');
+                router.push('/lab');
+              }}
+              color={colors.mint}
+            />
+          </View>
         </ScrollView>
       </Screen>
     );
@@ -74,7 +100,7 @@ export default function Home() {
     <Screen>
       {topBar}
       <ScrollView contentContainerStyle={s.content}>
-        <Pressable onPress={() => router.push(`/creature/${friend.id}`)} style={s.friendArea}>
+        <Pressable ref={target('home.friend')} onPress={() => router.push(`/creature/${friend.id}`)} style={s.friendArea}>
           <View style={s.bubble}>
             <Text style={s.bubbleText}>{t('home.hello', { name: friend.name })}</Text>
             <View style={s.bubbleTail} />
@@ -92,6 +118,7 @@ export default function Home() {
             return (
               <Pressable
                 key={section.key}
+                ref={target(section.tour)}
                 disabled={!href}
                 onPress={() => href && router.push(href)}
                 style={({ pressed }) => [s.tile, { backgroundColor: section.color }, !href && s.tileSoon, pressed && s.pressed]}
@@ -193,9 +220,32 @@ const s = StyleSheet.create({
   tileSoon: { opacity: 0.55 },
   tileEmoji: { fontSize: 38, marginBottom: 6 },
   tileLabel: { fontSize: 18, fontFamily: fonts.bold, color: colors.ink },
-  questCount: { position: 'absolute', top: 14, right: 14, fontSize: 15, fontFamily: fonts.bold, color: colors.ink, backgroundColor: 'rgba(255,255,255,0.7)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, overflow: 'hidden' },
+  questCount: {
+    position: 'absolute',
+    top: 14,
+    right: 14,
+    fontSize: 15,
+    fontFamily: fonts.bold,
+    color: colors.ink,
+    backgroundColor: 'rgba(255,255,255,0.7)',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    overflow: 'hidden',
+  },
   smallRow: { flexDirection: 'row', gap: 12, marginTop: 12 },
-  smallTile: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.card, borderRadius: radius.md, padding: 14, borderBottomWidth: 5, borderBottomColor: colors.line, ...shadow },
+  smallTile: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.card,
+    borderRadius: radius.md,
+    padding: 14,
+    borderBottomWidth: 5,
+    borderBottomColor: colors.line,
+    ...shadow,
+  },
   smallEmoji: { fontSize: 28 },
   smallLabel: { fontSize: 17, fontFamily: fonts.bold, color: colors.ink },
   soon: { fontSize: 13, fontFamily: fonts.semibold, color: colors.ink, opacity: 0.8 },

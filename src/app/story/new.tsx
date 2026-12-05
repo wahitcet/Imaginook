@@ -7,20 +7,9 @@ import { CreatureView } from '@/creatures/CreatureView';
 import { newId, type Creature } from '@/creatures/types';
 import type { TranslationKey } from '@/i18n';
 import { useAppStore } from '@/store/AppStore';
+import { useTourContext } from '@/tour/TourProvider';
 import { useStoryStore } from '@/store/StoryStore';
-import {
-  CARD_EMOJI,
-  CARD_STYLE,
-  ITEMS,
-  PLACES,
-  TWISTS,
-  newPage,
-  pick,
-  type CardKind,
-  type ItemId,
-  type PlaceId,
-  type TwistId,
-} from '@/stories/types';
+import { CARD_EMOJI, CARD_STYLE, ITEMS, PLACES, TWISTS, newPage, pick, type CardKind, type ItemId, type PlaceId, type TwistId } from '@/stories/types';
 import { colors, fonts, radius, shadow } from '@/theme';
 
 type Cards = { place: PlaceId; twist: TwistId; item: ItemId };
@@ -34,6 +23,7 @@ function drawDifferent<T extends string>(deck: readonly T[], current: T): T {
 
 export default function NewStory() {
   const { t, creatures, friendId } = useAppStore();
+  const { target } = useTourContext();
   const { createStory } = useStoryStore();
 
   const [step, setStep] = useState<'hero' | 'cards' | 'title'>('hero');
@@ -71,10 +61,10 @@ export default function NewStory() {
 
   if (step === 'hero') {
     return (
-      <Screen title={t('story.new')}>
+      <Screen title={t('story.new')} tour="storyNew">
         <ScrollView contentContainerStyle={s.content}>
           <Text style={s.question}>{t('story.pickHero')}</Text>
-          <View style={s.heroGrid}>
+          <View ref={target('storyNew.heroes')} style={s.heroGrid}>
             {creatures.map((c) => (
               <Pressable key={c.id} onPress={() => setHero(c)} style={[s.heroCard, c.id === hero.id && s.heroSelected]}>
                 <CreatureView look={c.look} size={120} />
@@ -84,7 +74,9 @@ export default function NewStory() {
               </Pressable>
             ))}
           </View>
-          <BigButton label={t('lab.next')} emoji="➡️" onPress={() => setStep('cards')} style={s.next} />
+          <View ref={target('storyNew.next')} collapsable={false}>
+            <BigButton label={t('lab.next')} emoji="➡️" onPress={() => setStep('cards')} style={s.next} />
+          </View>
         </ScrollView>
       </Screen>
     );

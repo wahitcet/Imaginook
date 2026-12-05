@@ -5,17 +5,21 @@ import { BigButton, Screen } from '@/components/ui';
 import { tint } from '@/creatures/color';
 import { CreatureView } from '@/creatures/CreatureView';
 import { useAppStore } from '@/store/AppStore';
+import { useTourContext } from '@/tour/TourProvider';
 import { useStoryStore } from '@/store/StoryStore';
 import { colors, fonts, radius, shadow } from '@/theme';
 
 export default function Bookshelf() {
   const { t } = useAppStore();
+  const { target } = useTourContext();
   const { stories } = useStoryStore();
 
   return (
-    <Screen title={t('section.story')}>
+    <Screen title={t('section.story')} tour="stories">
       <ScrollView contentContainerStyle={s.content}>
-        <BigButton label={t('story.new')} emoji="✨" color={colors.sky} textColor={colors.ink} onPress={() => router.push('/story/new')} />
+        <View ref={target('stories.new')} collapsable={false}>
+          <BigButton label={t('story.new')} emoji="✨" color={colors.sky} textColor={colors.ink} onPress={() => router.push('/story/new')} />
+        </View>
 
         <Text style={s.heading}>📚 {t('story.shelf')}</Text>
         {stories.length === 0 ? (

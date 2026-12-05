@@ -1,10 +1,12 @@
-import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Animated, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent, type LayoutRectangle } from 'react-native';
 
 import { useLatest } from '@/components/useLatest';
 
 import { newId } from '@/creatures/types';
 import { colors, fonts, radius } from '@/theme';
+import { useTourContext } from '@/tour/TourProvider';
+import { TOURS } from '@/tour/tours';
 import { G_CATEGORY, G_PALETTE, type GCategory, type PaletteItem } from './blocks';
 import { BlockFace, faceColor } from './BlockFace';
 import { FieldPicker, type PickRequest } from './FieldPicker';
@@ -27,8 +29,8 @@ import {
 import { cloneBlock, hasBody, type GBlock, type GScript, type Hat } from './types';
 
 type Payload =
-  | { kind: 'newBlock'; block: GBlock }
-  | { kind: 'newHat'; hat: Hat }
+  | { kind: 'newBlock'; block: GBlock; key: string }
+  | { kind: 'newHat'; hat: Hat; key: string }
   /** x, y: where the block sat, so its (invisible) original stays mounted and keeps the finger. */
   | { kind: 'moveBlock'; block: GBlock; x: number; y: number }
   | { kind: 'moveHat'; script: GScript };
@@ -60,6 +62,20 @@ export function CodeEditor({ scripts, onChange, ctx, allowed, wide, disabled }: 
   const [cursor, setCursor] = useState<Cursor | null>(null);
   const [pick, setPick] = useState<(PickRequest & { scriptId?: string; blockId?: string }) | null>(null);
   const [category, setCategory] = useState<GCategory>('events');
+  const { target, emit, active } = useTourContext();
+  const tourTarget = active ? TOURS[active.id][active.step]?.target : undefined;
+  const itemsRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const itemPos = useRef(new Map<string, { x: number; y: number }>());
+  const catsRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const catPos = useRef(new Map<string, number>());
+  const tourPalette = target('studio.palette');
+  const paletteNode = useCallback(
+    (node: ComponentRef<typeof View> | null) => {
+      paletteRef.current = node;
+      tourPalette(node);
+    },
+    [tourPalette],
+  );
   const [scrollEnabled, setScrollEnabled] = useState(true);
   const [ghost] = useState(() => new Animated.ValueXY());
   const undo = useRef<GScript[][]>([]);
@@ -93,6 +109,22 @@ export function CodeEditor({ scripts, onChange, ctx, allowed, wide, disabled }: 
     setUndoCount(undo.current.length);
     onChange(next);
   };
+
+  // A guide step pointing at a block in the drawer: scroll it into view.
+  useEffect(() => {
+    if (tourTarget?.startsWith('cat:') && !wide) {
+      const x = catPos.current.get(tourTarget.slice(4));
+      if (x !== undefined) catsRef.current?.scrollTo({ x: Math.max(0, x - 20), animated: true });
+      return;
+    }
+    if (!tourTarget?.startsWith('pal:')) return;
+    const key = tourTarget.slice(4);
+    const timer = setTimeout(() => {
+      const p = itemPos.current.get(key);
+      if (p) itemsRef.current?.scrollTo(wide ? { y: Math.max(0, p.y - 20), animated: true } : { x: Math.max(0, p.x - 20), animated: true });
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [tourTarget, wide, category]);
 
   // ---------------------------------------------------------------- drag plumbing
 
@@ -154,11 +186,15 @@ export function CodeEditor({ scripts, onChange, ctx, allowed, wide, disabled }: 
       return;
     }
     if (payload.kind === 'newHat') {
-      if (inWs) addScript(payload.hat);
+      if (!inWs) return;
+      addScript(payload.hat);
+      emit(`add:${payload.key}`);
       return;
     }
     if (hover) dropInto(scripts, hover, payload.block);
     else if (inWs && scripts.length === 0) commit([{ id: newId(), hat: { e: 'flag' }, blocks: [payload.block] }]);
+    else return;
+    emit(`add:${payload.key}`);
   };
 
   const cancel = () => {
@@ -185,6 +221,7 @@ export function CodeEditor({ scripts, onChange, ctx, allowed, wide, disabled }: 
   // ---------------------------------------------------------------- tap to add
 
   const tapAdd = (item: PaletteItem) => {
+    emit(`add:${item.key}`);
     if ('hat' in item) return addScript(item.hat());
     const block = item.make();
     let at = cursor && locExists(scripts, cursor) ? cursor : null;
@@ -255,7 +292,7 @@ export function CodeEditor({ scripts, onChange, ctx, allowed, wide, disabled }: 
   const dragHandlers = { begin, move, end, cancel };
 
   const workspace = (
-    <View style={s.wsWrap}>
+    <View ref={target('studio.code')} style={s.wsWrap}>
       <View style={s.toolbar}>
         <ToolButton label="↩️" onPress={undoLast} disabled={undoCount === 0 || disabled} />
         {selected && !disabled && (
@@ -297,18 +334,29 @@ export function CodeEditor({ scripts, onChange, ctx, allowed, wide, disabled }: 
   );
 
   const palette = (
-    <View ref={paletteRef} collapsable={false} style={[s.palette, wide ? s.paletteWide : s.paletteNarrow, overTrash && s.paletteTrash]}>
+    <View ref={paletteNode} collapsable={false} style={[s.palette, wide ? s.paletteWide : s.paletteNarrow, overTrash && s.paletteTrash]}>
       {drag && (drag.kind === 'moveBlock' || drag.kind === 'moveHat') ? (
         <View style={s.trash}>
           <Text style={s.trashText}>🗑️ {t('game.dropToDelete')}</Text>
         </View>
       ) : (
         <>
-          <ScrollView horizontal={!wide} showsHorizontalScrollIndicator={false} style={s.catsScroll} contentContainerStyle={wide ? s.catsWide : s.cats}>
+          <ScrollView
+            ref={catsRef}
+            horizontal={!wide}
+            showsHorizontalScrollIndicator={false}
+            style={s.catsScroll}
+            contentContainerStyle={wide ? s.catsWide : s.cats}
+          >
             {cats.map((c) => (
               <Pressable
                 key={c}
-                onPress={() => setCategory(c)}
+                ref={target(`cat:${c}`)}
+                onLayout={(e) => catPos.current.set(c, e.nativeEvent.layout.x)}
+                onPress={() => {
+                  setCategory(c);
+                  emit(`cat:${c}`);
+                }}
                 style={[s.cat, { borderColor: G_CATEGORY[c].color }, cat === c && { backgroundColor: G_CATEGORY[c].color }]}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: cat === c }}
@@ -320,13 +368,24 @@ export function CodeEditor({ scripts, onChange, ctx, allowed, wide, disabled }: 
             ))}
           </ScrollView>
           <ScrollView
+            ref={itemsRef}
             horizontal={!wide}
             style={wide ? s.flex : undefined}
             contentContainerStyle={wide ? s.itemsWide : s.items}
             showsHorizontalScrollIndicator={false}
           >
             {shown.map((item) => (
-              <PaletteBlock key={item.key} item={item} ctx={ctx} disabled={disabled} onTap={tapAdd} drag={dragHandlers} wide={wide} />
+              <PaletteBlock
+                key={item.key}
+                item={item}
+                ctx={ctx}
+                disabled={disabled}
+                onTap={tapAdd}
+                drag={dragHandlers}
+                wide={wide}
+                tourRef={target(`pal:${item.key}`)}
+                onPlaced={(x, y) => itemPos.current.set(item.key, { x, y })}
+              />
             ))}
           </ScrollView>
         </>
@@ -506,6 +565,8 @@ function PaletteBlock({
   onTap,
   drag,
   wide,
+  tourRef,
+  onPlaced,
 }: {
   item: PaletteItem;
   ctx: EditorCtx;
@@ -513,6 +574,8 @@ function PaletteBlock({
   onTap: (item: PaletteItem) => void;
   drag: DragHandlers;
   wide: boolean;
+  tourRef: (node: ComponentRef<typeof View> | null) => void;
+  onPlaced: (x: number, y: number) => void;
 }) {
   const sample = useMemo(() => ('hat' in item ? item.hat() : item.make()), [item]);
   const latest = useLatest({ item, drag, onTap, disabled, wide });
@@ -536,7 +599,10 @@ function PaletteBlock({
           // In the tall side drawer, up-and-down is for scrolling; sideways picks a block up.
           if (latest.current.wide && Math.abs(dy) > Math.abs(dx)) return;
           dragging = true;
-          d.begin('hat' in it ? { kind: 'newHat', hat: it.hat() } : { kind: 'newBlock', block: it.make() }, start.x, start.y, { x: start.ox, y: start.oy });
+          d.begin('hat' in it ? { kind: 'newHat', hat: it.hat(), key: it.key } : { kind: 'newBlock', block: it.make(), key: it.key }, start.x, start.y, {
+            x: start.ox,
+            y: start.oy,
+          });
         }
         d.move(pageX, pageY);
       },
@@ -552,7 +618,13 @@ function PaletteBlock({
     });
   });
   return (
-    <View {...responder.panHandlers} style={[s.paletteItem, disabled && s.disabled]}>
+    <View
+      ref={tourRef}
+      collapsable={false}
+      onLayout={(e) => onPlaced(e.nativeEvent.layout.x, e.nativeEvent.layout.y)}
+      {...responder.panHandlers}
+      style={[s.paletteItem, disabled && s.disabled]}
+    >
       <BlockFace owner={sample} ctx={ctx} compact />
     </View>
   );
@@ -633,7 +705,7 @@ const s = StyleSheet.create({
   catTextOn: { color: '#FFFFFF' },
   items: { flexDirection: 'column', flexWrap: 'wrap', height: 2 * 46 + 8, alignContent: 'flex-start', gap: 6, paddingHorizontal: 10 },
   itemsWide: { gap: 6, paddingHorizontal: 8, paddingBottom: 30 },
-  paletteItem: {},
+  paletteItem: { alignSelf: 'flex-start' },
   ghost: { position: 'absolute', left: 0, top: 0, opacity: 0.9 },
   disabled: { opacity: 0.45 },
   pressed: { transform: [{ scale: 0.95 }] },

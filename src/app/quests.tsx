@@ -7,6 +7,7 @@ import { DEFAULT_LOOK } from '@/creatures/types';
 import { QuestParamView } from '@/quests/QuestParamView';
 import { dailyQuests, dayKey, type Section } from '@/quests/quests';
 import { useAppStore } from '@/store/AppStore';
+import { useTourContext } from '@/tour/TourProvider';
 import { colors, fonts, radius, shadow } from '@/theme';
 
 const SECTION_STYLE: Record<Section, { emoji: string; color: string; href: '/lab' | '/stories' | '/songs' }> = {
@@ -20,6 +21,7 @@ const DAY_STICKERS = ['⭐', '🌈', '🦄', '🍭', '🌸', '🚀', '🐳', '�
 
 export default function Quests() {
   const { t, friend, stars, quests: progress, questDays } = useAppStore();
+  const { target } = useTourContext();
   const today = dayKey();
   const quests = dailyQuests(today);
   const done = progress.day === today ? progress.done : [];
@@ -27,6 +29,7 @@ export default function Quests() {
 
   return (
     <Screen
+      tour="quests"
       title={t('quest.title')}
       right={
         <Pressable onPress={() => router.push('/treasure')} style={({ pressed }) => [s.starPill, pressed && s.pressed]} accessibilityRole="button">
@@ -44,38 +47,42 @@ export default function Quests() {
           </View>
         </View>
 
-        {quests.map((quest) => {
-          const style = SECTION_STYLE[quest.section];
-          const finished = done.includes(quest.id);
-          return (
-            <View key={quest.id} style={[s.card, finished && s.cardDone]}>
-              <View style={[s.cardSide, { backgroundColor: style.color }]}>
-                <Text style={s.cardEmoji}>{style.emoji}</Text>
+        <View ref={target('quests.list')} style={s.list}>
+          {quests.map((quest) => {
+            const style = SECTION_STYLE[quest.section];
+            const finished = done.includes(quest.id);
+            return (
+              <View key={quest.id} style={[s.card, finished && s.cardDone]}>
+                <View style={[s.cardSide, { backgroundColor: style.color }]}>
+                  <Text style={s.cardEmoji}>{style.emoji}</Text>
+                </View>
+                <View style={s.cardBody}>
+                  <Text style={s.cardText}>{t(`quest.${quest.section}.${quest.key}` as Parameters<typeof t>[0])}</Text>
+                  <QuestParamView param={quest.param} />
+                  {finished ? (
+                    <Text style={s.doneText}>✅ {t('quest.finished')}</Text>
+                  ) : (
+                    <Pressable
+                      onPress={() => router.push(style.href)}
+                      style={({ pressed }) => [s.goButton, { backgroundColor: style.color }, pressed && s.pressed]}
+                      accessibilityRole="button"
+                    >
+                      <Text style={s.goText}>{t('quest.go')} →</Text>
+                    </Pressable>
+                  )}
+                </View>
+                <Text style={s.reward}>{finished ? '⭐' : '☆'}</Text>
               </View>
-              <View style={s.cardBody}>
-                <Text style={s.cardText}>{t(`quest.${quest.section}.${quest.key}` as Parameters<typeof t>[0])}</Text>
-                <QuestParamView param={quest.param} />
-                {finished ? (
-                  <Text style={s.doneText}>✅ {t('quest.finished')}</Text>
-                ) : (
-                  <Pressable
-                    onPress={() => router.push(style.href)}
-                    style={({ pressed }) => [s.goButton, { backgroundColor: style.color }, pressed && s.pressed]}
-                    accessibilityRole="button"
-                  >
-                    <Text style={s.goText}>{t('quest.go')} →</Text>
-                  </Pressable>
-                )}
-              </View>
-              <Text style={s.reward}>{finished ? '⭐' : '☆'}</Text>
-            </View>
-          );
-        })}
+            );
+          })}
+        </View>
 
         <Text style={s.heading}>📅 {t('quest.calendar')}</Text>
         <Calendar questDays={questDays} />
 
-        <BigButton label={t('treasure.title')} emoji="🎁" color={colors.sun} textColor={colors.ink} onPress={() => router.push('/treasure')} />
+        <View ref={target('quests.treasure')} collapsable={false}>
+          <BigButton label={t('treasure.title')} emoji="🎁" color={colors.sun} textColor={colors.ink} onPress={() => router.push('/treasure')} />
+        </View>
       </ScrollView>
     </Screen>
   );
@@ -128,6 +135,7 @@ function Calendar({ questDays }: { questDays: Record<string, number> }) {
 
 const s = StyleSheet.create({
   content: { padding: 16, paddingBottom: 40, gap: 14 },
+  list: { gap: 14 },
   starPill: { backgroundColor: colors.card, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 10, ...shadow },
   starText: { fontSize: 18, fontFamily: fonts.bold, color: colors.ink },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 10 },

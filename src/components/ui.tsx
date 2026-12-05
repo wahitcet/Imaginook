@@ -4,8 +4,13 @@ import { Animated, Easing, Pressable, StyleSheet, Text, View, type StyleProp, ty
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, radius, shadow, fonts } from '@/theme';
+import { useFirstVisitTour, useTourContext } from '@/tour/TourProvider';
+import type { TourId } from '@/tour/tours';
 
-export function Screen({ children, title, right }: { children: ReactNode; title?: string; right?: ReactNode }) {
+/** A screen with a back button and title. With `tour`, its guide starts on the first visit and a ❓ button shows it again. */
+export function Screen({ children, title, right, tour }: { children: ReactNode; title?: string; right?: ReactNode; tour?: TourId }) {
+  const { start } = useTourContext();
+  useFirstVisitTour(tour);
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
       {title !== undefined && (
@@ -21,7 +26,19 @@ export function Screen({ children, title, right }: { children: ReactNode; title?
           <Text style={styles.headerTitle} numberOfLines={1}>
             {title}
           </Text>
-          <View style={styles.headerRight}>{right}</View>
+          <View style={styles.headerRight}>
+            {tour && (
+              <Pressable
+                onPress={() => start(tour)}
+                style={({ pressed }) => [styles.helpButton, pressed && styles.pressed]}
+                accessibilityRole="button"
+                hitSlop={6}
+              >
+                <Text style={styles.helpText}>❓</Text>
+              </Pressable>
+            )}
+            {right}
+          </View>
         </View>
       )}
       {children}
@@ -44,13 +61,7 @@ export function BigButton({ label, onPress, color = colors.primary, textColor = 
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      style={({ pressed }) => [
-        styles.button,
-        small && styles.buttonSmall,
-        { backgroundColor: color },
-        pressed && styles.pressed,
-        style,
-      ]}
+      style={({ pressed }) => [styles.button, small && styles.buttonSmall, { backgroundColor: color }, pressed && styles.pressed, style]}
     >
       <Text style={[styles.buttonText, small && styles.buttonTextSmall, { color: textColor }]}>
         {emoji ? `${emoji}  ` : ''}
@@ -114,8 +125,21 @@ export const styles = StyleSheet.create({
   },
   headerRight: {
     minWidth: 48,
-    alignItems: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
   },
+  helpButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadow,
+  },
+  helpText: { fontSize: 20 },
   button: {
     minHeight: 60,
     paddingHorizontal: 24,

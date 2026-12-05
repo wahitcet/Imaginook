@@ -8,11 +8,14 @@ import { Screen } from '@/components/ui';
 import type { Lang } from '@/i18n';
 import { useAppStore } from '@/store/AppStore';
 import { colors, radius, fonts } from '@/theme';
+import { useTourContext } from '@/tour/TourProvider';
 
 /** Settings are for grown-ups, so they sit behind the parental gate (Google Play Families policy). */
 export default function Settings() {
   const { t, language, setLanguage } = useAppStore();
   const [unlocked, setUnlocked] = useState(false);
+  const { speech, setSpeech, resetSeen } = useTourContext();
+  const [reset, setReset] = useState(false);
 
   const options: { value: Lang | null; label: string }[] = [
     { value: null, label: `📱 ${t('settings.auto')}` },
@@ -38,6 +41,29 @@ export default function Settings() {
               </Pressable>
             );
           })}
+
+          <Text style={[s.label, s.spaced]}>{t('settings.guide')}</Text>
+          <Pressable
+            onPress={() => setSpeech(!speech)}
+            style={[s.option, speech && s.optionSelected]}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: speech }}
+          >
+            <Text style={s.optionText}>🔊 {t('settings.speech')}</Text>
+            <Text style={s.check}>{speech ? '✓' : ''}</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              resetSeen();
+              setReset(true);
+            }}
+            style={s.option}
+            accessibilityRole="button"
+          >
+            <Text style={s.optionText}>🧭 {t('settings.replayTours')}</Text>
+            <Text style={s.check}>↺</Text>
+          </Pressable>
+          {reset && <Text style={s.version}>{t('settings.toursReset')}</Text>}
 
           <Text style={[s.label, s.spaced]}>{t('settings.about')}</Text>
           <Pressable onPress={() => router.push('/privacy')} style={s.option} accessibilityRole="button">

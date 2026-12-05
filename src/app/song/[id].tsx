@@ -21,6 +21,7 @@ import {
   type TempoId,
 } from '@/music/types';
 import { useAppStore } from '@/store/AppStore';
+import { useTourContext } from '@/tour/TourProvider';
 import { useSongStore } from '@/store/SongStore';
 import { colors, fonts, radius, shadow } from '@/theme';
 
@@ -29,6 +30,7 @@ const MAX_UNDO = 40;
 export default function SoundPainter() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, friend, isOpen } = useAppStore();
+  const { target, emit } = useTourContext();
   const { songs, updateSong, deleteSong } = useSongStore();
   const { width: screenWidth } = useWindowDimensions();
   const song = songs.find((s) => s.id === id);
@@ -81,10 +83,7 @@ export default function SoundPainter() {
 
   useEffect(() => stop, [stop]);
 
-  const singing = useMemo(
-    () => activeCol !== null && !!song?.strokes.some((s) => s.cells.some(([c]) => c === activeCol)),
-    [activeCol, song?.strokes],
-  );
+  const singing = useMemo(() => activeCol !== null && !!song?.strokes.some((s) => s.cells.some(([c]) => c === activeCol)), [activeCol, song?.strokes]);
 
   const onNote = useCallback((inst: InstrumentId, row: number) => playNote(inst, row), []);
 
@@ -97,8 +96,9 @@ export default function SoundPainter() {
       }
       setHistory((h) => [...h, song.strokes].slice(-MAX_UNDO));
       updateSong(song.id, (s) => ({ ...s, strokes: [...s.strokes, stroke] }));
+      emit('song.stroke');
     },
-    [song, updateSong, t],
+    [song, updateSong, t, emit],
   );
 
   const onErase = useCallback(
@@ -116,6 +116,7 @@ export default function SoundPainter() {
   const look = friend?.look ?? DEFAULT_LOOK;
 
   const play = () => {
+    if (!playing) emit('song.play');
     if (playing) {
       stop();
       return;
@@ -194,9 +195,15 @@ export default function SoundPainter() {
 
   return (
     <Screen
+      tour="songEdit"
       title={song.title}
       right={
-        <Pressable onPress={confirmDelete} style={({ pressed }) => [s.roundButton, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel={t('common.delete')}>
+        <Pressable
+          onPress={confirmDelete}
+          style={({ pressed }) => [s.roundButton, pressed && s.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={t('common.delete')}
+        >
           <Text style={s.roundEmoji}>🗑️</Text>
         </Pressable>
       }
@@ -210,12 +217,8 @@ export default function SoundPainter() {
             <View style={s.bubble}>
               <Text style={s.bubbleText}>{notice ?? hint}</Text>
             </View>
-            <View style={s.playRow}>
-              <Pressable
-                onPress={play}
-                style={({ pressed }) => [s.playButton, playing && s.stopButton, pressed && s.pressed]}
-                accessibilityRole="button"
-              >
+            <View ref={target('song.play')} style={s.playRow}>
+              <Pressable onPress={play} style={({ pressed }) => [s.playButton, playing && s.stopButton, pressed && s.pressed]} accessibilityRole="button">
                 <Text style={s.playText}>{playing ? `⏹ ${t('song.stop')}` : `▶ ${t('song.play')}`}</Text>
               </Pressable>
             </View>
@@ -224,12 +227,7 @@ export default function SoundPainter() {
 
         <View style={s.tempoRow}>
           {(Object.keys(TEMPOS) as TempoId[]).map((tempo) => (
-            <Pressable
-              key={tempo}
-              onPress={() => setTempo(tempo)}
-              style={[s.tempo, song.tempo === tempo && s.tempoActive]}
-              accessibilityRole="button"
-            >
+            <Pressable key={tempo} onPress={() => setTempo(tempo)} style={[s.tempo, song.tempo === tempo && s.tempoActive]} accessibilityRole="button">
               <Text style={[s.tempoText, song.tempo === tempo && s.tempoTextActive]}>
                 {tempo === 'slow' ? '🐢' : tempo === 'normal' ? '🚶' : '🐇'} {t(`tempo.${tempo}`)}
               </Text>
@@ -237,7 +235,7 @@ export default function SoundPainter() {
           ))}
         </View>
 
-        <View style={s.canvasFrame}>
+        <View ref={target('song.canvas')} style={s.canvasFrame}>
           <MusicCanvas
             song={song}
             width={canvasWidth - 6}
@@ -253,7 +251,7 @@ export default function SoundPainter() {
           />
         </View>
 
-        <View style={s.instruments}>
+        <View ref={target('song.instruments')} style={s.instruments}>
           {[...INSTRUMENTS, ...FUNNY_INSTRUMENTS.filter((i) => isOpen(instrumentRewardId(i.id)))].map((inst) => {
             const selected = !erase && instrument === inst.id;
             return (
@@ -283,7 +281,7 @@ export default function SoundPainter() {
           </Pressable>
         )}
 
-        <View style={s.tools}>
+        <View ref={target('song.tools')} style={s.tools}>
           <Pressable onPress={() => setErase(!erase)} style={({ pressed }) => [s.tool, erase && s.toolActive, pressed && s.pressed]} accessibilityRole="button">
             <Text style={s.toolText}>🧽 {t('song.eraser')}</Text>
           </Pressable>
@@ -298,12 +296,7 @@ export default function SoundPainter() {
         </View>
 
         <Text style={s.label}>🏷️ {t('song.name')}</Text>
-        <TextInput
-          value={song.title}
-          onChangeText={(title) => updateSong(song.id, (s) => ({ ...s, title }))}
-          maxLength={40}
-          style={s.input}
-        />
+        <TextInput value={song.title} onChangeText={(title) => updateSong(song.id, (s) => ({ ...s, title }))} maxLength={40} style={s.input} />
       </ScrollView>
     </Screen>
   );

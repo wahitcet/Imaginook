@@ -47,12 +47,10 @@ import {
 import type { TranslationKey } from '@/i18n';
 import { COSTS, shineRewardId } from '@/rewards/catalog';
 import { useAppStore } from '@/store/AppStore';
+import { useTourContext } from '@/tour/TourProvider';
 import { colors, radius, shadow, fonts } from '@/theme';
 
-type PartKey =
-  | 'body' | 'legs' | 'arms' | 'pattern'
-  | 'eyes' | 'brows' | 'nose' | 'mouth' | 'cheeks'
-  | 'top' | 'wings' | 'tail' | 'accessory';
+type PartKey = 'body' | 'legs' | 'arms' | 'pattern' | 'eyes' | 'brows' | 'nose' | 'mouth' | 'cheeks' | 'top' | 'wings' | 'tail' | 'accessory';
 type GroupKey = 'body' | 'face' | 'extras' | 'color';
 
 const PARTS: Record<PartKey, { options: readonly string[]; emoji: string; face?: boolean }> = {
@@ -83,6 +81,7 @@ const MAX_UNDO = 30;
 export default function Lab() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { t, creatures, saveCreature, isOpen } = useAppStore();
+  const { target, emit } = useTourContext();
   // A locked treasure the child tapped: explain how to open it.
   const [lockedCost, setLockedCost] = useState<number | null>(null);
   const { width } = useWindowDimensions();
@@ -181,8 +180,8 @@ export default function Lab() {
   const partInfo = PARTS[part];
 
   return (
-    <Screen title={t('lab.title')}>
-      <View style={[s.stage, { backgroundColor: tint(look.color) }]}>
+    <Screen title={t('lab.title')} tour="lab">
+      <View ref={target('lab.stage')} style={[s.stage, { backgroundColor: tint(look.color) }]}>
         <View style={[s.stageBlob, s.stageBlobA]} />
         <View style={[s.stageBlob, s.stageBlobB]} />
         <Bobbing distance={6}>
@@ -198,6 +197,7 @@ export default function Lab() {
           <Text style={s.roundEmoji}>↩️</Text>
         </Pressable>
         <Pressable
+          ref={target('lab.tools')}
           onPress={() => setLook(randomLook(isOpen))}
           style={({ pressed }) => [s.roundButton, s.dice, pressed && s.dicePressed]}
           accessibilityRole="button"
@@ -207,18 +207,21 @@ export default function Lab() {
         </Pressable>
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.noGrow} contentContainerStyle={s.colorStrip}>
+      <ScrollView ref={target('lab.colors')} horizontal showsHorizontalScrollIndicator={false} style={s.noGrow} contentContainerStyle={s.colorStrip}>
         {BODY_COLORS.map((c) => (
           <Pressable
             key={c}
-            onPress={() => setLook({ ...look, color: c, shine: null })}
+            onPress={() => {
+              setLook({ ...look, color: c, shine: null });
+              emit('lab.color');
+            }}
             style={[s.stripSwatch, { backgroundColor: c }, c === look.color && !look.shine && s.stripSwatchSelected]}
             accessibilityRole="button"
           />
         ))}
       </ScrollView>
 
-      <View style={s.groups}>
+      <View ref={target('lab.groups')} style={s.groups}>
         {GROUPS.map((item) => {
           const active = item.key === group;
           return (
@@ -248,14 +251,10 @@ export default function Lab() {
       )}
 
       {group !== 'color' && isSizable(part) && (
-        <SizeStepper
-          label={t('lab.size')}
-          value={look.sizes[part]}
-          onChange={(level) => setLook({ ...look, sizes: { ...look.sizes, [part]: level } })}
-        />
+        <SizeStepper label={t('lab.size')} value={look.sizes[part]} onChange={(level) => setLook({ ...look, sizes: { ...look.sizes, [part]: level } })} />
       )}
 
-      <ScrollView style={s.flex} contentContainerStyle={s.options}>
+      <ScrollView ref={target('lab.options')} style={s.flex} contentContainerStyle={s.options}>
         {group === 'color' ? (
           <View style={s.colorArea}>
             <Text style={s.label}>{t('lab.colorBody')}</Text>
@@ -294,7 +293,11 @@ export default function Lab() {
               return (
                 <Pressable
                   key={option}
-                  onPress={() => (locked ? setLockedCost(COSTS.part) : setLook(candidate))}
+                  onPress={() => {
+                    if (locked) return setLockedCost(COSTS.part);
+                    setLook(candidate);
+                    emit('lab.option');
+                  }}
                   style={({ pressed }) => [s.option, selected && s.optionSelected, locked && s.optionLocked, pressed && s.optionPressed]}
                 >
                   <View style={locked && s.lockedArt}>
@@ -322,7 +325,7 @@ export default function Lab() {
         </View>
       )}
 
-      <View style={s.footer}>
+      <View ref={target('lab.next')} style={s.footer}>
         <BigButton label={t('lab.next')} emoji="➡️" onPress={() => setStep('identity')} />
       </View>
     </Screen>
@@ -355,11 +358,7 @@ function SizeStepper({ label, value, onChange }: { label: string; value: number;
             key={level}
             onPress={() => onChange(level)}
             hitSlop={6}
-            style={[
-              s.sizeDot,
-              { width: 12 + (level - MIN_SIZE) * 4, height: 12 + (level - MIN_SIZE) * 4 },
-              level <= value && s.sizeDotOn,
-            ]}
+            style={[s.sizeDot, { width: 12 + (level - MIN_SIZE) * 4, height: 12 + (level - MIN_SIZE) * 4 }, level <= value && s.sizeDotOn]}
           />
         ))}
       </View>
@@ -380,12 +379,7 @@ function Swatches({ options, value, onChange }: { options: readonly string[]; va
   return (
     <View style={s.swatches}>
       {options.map((c) => (
-        <Pressable
-          key={c}
-          onPress={() => onChange(c)}
-          style={[s.swatch, { backgroundColor: c }, c === value && s.swatchSelected]}
-          accessibilityRole="button"
-        />
+        <Pressable key={c} onPress={() => onChange(c)} style={[s.swatch, { backgroundColor: c }, c === value && s.swatchSelected]} accessibilityRole="button" />
       ))}
     </View>
   );

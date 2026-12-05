@@ -4,17 +4,21 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { BigButton, Screen } from '@/components/ui';
 import { SongThumb } from '@/music/MusicCanvas';
 import { useAppStore } from '@/store/AppStore';
+import { useTourContext } from '@/tour/TourProvider';
 import { useSongStore } from '@/store/SongStore';
 import { colors, fonts, radius, shadow } from '@/theme';
 
 export default function SongShelf() {
   const { t } = useAppStore();
+  const { target } = useTourContext();
   const { songs } = useSongStore();
 
   return (
-    <Screen title={t('section.sound')}>
+    <Screen title={t('section.sound')} tour="songs">
       <ScrollView contentContainerStyle={s.content}>
-        <BigButton label={t('song.new')} emoji="🎨" color={colors.coral} onPress={() => router.push('/song/new')} />
+        <View ref={target('songs.new')} collapsable={false}>
+          <BigButton label={t('song.new')} emoji="🎨" color={colors.coral} onPress={() => router.push('/song/new')} />
+        </View>
 
         <Text style={s.heading}>🎶 {t('song.shelf')}</Text>
         {songs.length === 0 ? (
