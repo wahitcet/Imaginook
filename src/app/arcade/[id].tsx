@@ -3,18 +3,14 @@ import { useCallback, useEffect, useState, type ComponentType } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ARCADE, isArcadeId, type ArcadeId } from '@/arcade/games';
-import { Balloons } from '@/arcade/games/Balloons';
 import { Catch } from '@/arcade/games/Catch';
 import { Dive } from '@/arcade/games/Dive';
-import { Garden } from '@/arcade/games/Garden';
 import { Hop } from '@/arcade/games/Hop';
-import { Maze } from '@/arcade/games/Maze';
-import { Memory } from '@/arcade/games/Memory';
-import { Rhythm } from '@/arcade/games/Rhythm';
-import { Runner } from '@/arcade/games/Runner';
 import { Space } from '@/arcade/games/Space';
 import { Stack } from '@/arcade/games/Stack';
 import type { GameProps } from '@/arcade/Hero';
+import { LevelArcade } from '@/arcade/LevelArcade';
+import { LEVEL_GAMES } from '@/arcade/levels';
 import { releaseSfx, sfx } from '@/arcade/sfx';
 import { BigButton, Bobbing, Screen } from '@/components/ui';
 import { CreatureView } from '@/creatures/CreatureView';
@@ -23,23 +19,20 @@ import { dayKey } from '@/quests/quests';
 import { useAppStore, type ArcadeResult } from '@/store/AppStore';
 import { colors, fonts, radius, shadow } from '@/theme';
 
-const GAMES: Record<ArcadeId, ComponentType<GameProps>> = {
-  runner: Runner,
+/** The games not yet rebuilt with levels (they move over to LEVEL_GAMES one by one). */
+const GAMES: Partial<Record<ArcadeId, ComponentType<GameProps>>> = {
   hop: Hop,
   space: Space,
   catch: Catch,
   dive: Dive,
   stack: Stack,
-  balloons: Balloons,
-  garden: Garden,
-  rhythm: Rhythm,
-  memory: Memory,
-  maze: Maze,
 };
 
 export default function ArcadeGameScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   if (!id || !isArcadeId(id)) return <Redirect href="/arcade" />;
+  const levels = LEVEL_GAMES[id];
+  if (levels) return <LevelArcade id={id} info={levels} />;
   return <ArcadeGame id={id} />;
 }
 
@@ -48,7 +41,7 @@ type Phase = 'ready' | 'countdown' | 'playing' | 'over';
 function ArcadeGame({ id }: { id: ArcadeId }) {
   const { t, friend, tokens, arcadeBest, spendToken, finishArcade } = useAppStore();
   const info = ARCADE.find((g) => g.id === id)!;
-  const Game = GAMES[id];
+  const Game = GAMES[id]!;
   const look = friend?.look ?? DEFAULT_LOOK;
 
   const [phase, setPhase] = useState<Phase>('ready');

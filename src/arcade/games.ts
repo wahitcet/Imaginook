@@ -8,11 +8,6 @@ export const ARCADE: { id: ArcadeId; emoji: string; color: string; title: Transl
   { id: 'catch', emoji: '🧺', color: '#FF9F43', title: 'arcade.catch', text: 'arcade.catchText' },
   { id: 'dive', emoji: '🤿', color: '#5CC6F2', title: 'arcade.dive', text: 'arcade.diveText' },
   { id: 'stack', emoji: '🏗️', color: '#FF7B7B', title: 'arcade.stack', text: 'arcade.stackText' },
-  { id: 'balloons', emoji: '🎈', color: '#FF8FC7', title: 'arcade.balloons', text: 'arcade.balloonsText' },
-  { id: 'garden', emoji: '🌻', color: '#8EE09B', title: 'arcade.garden', text: 'arcade.gardenText' },
-  { id: 'rhythm', emoji: '🥁', color: '#B57BFF', title: 'arcade.rhythm', text: 'arcade.rhythmText' },
-  { id: 'memory', emoji: '🃏', color: '#4CC9F0', title: 'arcade.memory', text: 'arcade.memoryText' },
-  { id: 'maze', emoji: '🌀', color: '#FFC93C', title: 'arcade.maze', text: 'arcade.mazeText' },
 ];
-export type ArcadeId = 'runner' | 'hop' | 'space' | 'catch' | 'dive' | 'stack' | 'balloons' | 'garden' | 'rhythm' | 'memory' | 'maze';
+export type ArcadeId = 'runner' | 'hop' | 'space' | 'catch' | 'dive' | 'stack';
 export const isArcadeId = (id: string): id is ArcadeId => ARCADE.some((g) => g.id === id);

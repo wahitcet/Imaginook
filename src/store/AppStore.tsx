@@ -31,6 +31,8 @@ type PersistedState = {
   arcadeBest: Record<string, number>;
   /** Stars won for new arcade records today (capped, so play never outweighs making). */
   arcadeStars: { day: string; count: number };
+  /** Stars (0-3) won on each level of the arcade games that have levels. */
+  arcadeLevels: Record<string, number[]>;
 };
 
 const EMPTY: PersistedState = {
@@ -47,6 +49,7 @@ const EMPTY: PersistedState = {
   creditedWork: 0,
   arcadeBest: {},
   arcadeStars: { day: '', count: 0 },
+  arcadeLevels: {},
 };
 
 /** Fills in fields added after a creature was saved, so old saves keep working. */
@@ -82,9 +85,12 @@ type AppStore = PersistedState & {
   spendToken: () => boolean;
   /** Records an arcade score: a new best can win a star (a few per day). */
   finishArcade: (gameId: string, score: number, day: string) => ArcadeResult;
+  /** Records a finished level: keeps its best star count, and a better result can win a star (same daily cap as records). */
+  finishLevel: (gameId: string, level: number, levelStars: number, score: number, day: string) => LevelOutcome;
 };
 
 export type ArcadeResult = { best: number; record: boolean; star: boolean };
+export type LevelOutcome = ArcadeResult & { betterStars: boolean };
 export const ARCADE_STARS_PER_DAY = 3;
 
 export type Cheer = { id: number; stars: number; allDone: boolean };
@@ -201,6 +207,31 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     [state, update],
   );
 
+  const finishLevel = useCallback(
+    (gameId: string, level: number, levelStars: number, score: number, day: string): LevelOutcome => {
+      if (!state) return { best: score, record: false, star: false, betterStars: false };
+      const old = state.arcadeBest[gameId] ?? 0;
+      const record = score > old && score > 0;
+      const oldStars = state.arcadeLevels[gameId]?.[level] ?? 0;
+      const betterStars = levelStars > oldStars;
+      const used = state.arcadeStars.day === day ? state.arcadeStars.count : 0;
+      const star = betterStars && used < ARCADE_STARS_PER_DAY;
+      update((s) => {
+        const list = [...(s.arcadeLevels[gameId] ?? [])];
+        while (list.length <= level) list.push(0);
+        list[level] = Math.max(list[level], levelStars);
+        return {
+          ...s,
+          arcadeLevels: { ...s.arcadeLevels, [gameId]: list },
+          arcadeBest: record ? { ...s.arcadeBest, [gameId]: score } : s.arcadeBest,
+          ...(star ? { stars: s.stars + 1, starsEarned: s.starsEarned + 1, arcadeStars: { day, count: used + 1 } } : {}),
+        };
+      });
+      return { best: Math.max(old, score), record, star, betterStars };
+    },
+    [state, update],
+  );
+
   const value = useMemo<AppStore | null>(() => {
     if (!state) return null;
     const lang = state.language ?? deviceLang();
@@ -222,6 +253,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       creditWork,
       spendToken,
       finishArcade,
+      finishLevel,
     };
   }, [
     state,
@@ -237,6 +269,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     creditWork,
     spendToken,
     finishArcade,
+    finishLevel,
   ]);
 
   // Render nothing until the saved data is loaded, so screens never see an empty store by mistake.

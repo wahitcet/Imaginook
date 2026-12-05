@@ -1,0 +1,64 @@
+import type { ComponentType } from 'react';
+
+import type { CreatureLook } from '@/creatures/types';
+import type { TranslationKey } from '@/i18n';
+import type { ArcadeId } from './games';
+import { skiaReady } from './skia/load';
+
+/** How a level ended: 1-3 stars when the flag was reached, 0 when the hearts ran out. */
+export type LevelResult = { cleared: boolean; stars: 0 | 1 | 2 | 3; score: number };
+
+export type LevelGameProps = {
+  look: CreatureLook;
+  width: number;
+  height: number;
+  level: number;
+  /** Words the game draws itself: the level name and the hints for new ideas. */
+  labels: { title: string; hints: Record<string, string> };
+  onScore: (score: number) => void;
+  onFinish: (result: LevelResult) => void;
+};
+
+export type CoverProps = { world: number; width: number; height: number };
+
+/** What a level game's module gives the arcade screen once it is loaded. */
+export type LevelGameModule = {
+  Game: ComponentType<LevelGameProps>;
+  Cover: ComponentType<CoverProps>;
+};
+
+export type LevelGameInfo = {
+  worlds: { name: TranslationKey; color: string }[];
+  perWorld: number;
+  /** Hint words for each new idea a level introduces. */
+  hints: Record<string, TranslationKey>;
+  /** Skia games load late: in the browser Skia's WebAssembly must arrive before their code runs. */
+  load: () => Promise<LevelGameModule>;
+};
+
+export const LEVEL_GAMES: Partial<Record<ArcadeId, LevelGameInfo>> = {
+  runner: {
+    worlds: [
+      { name: 'arcade.world.meadow', color: '#5EC8FF' },
+      { name: 'arcade.world.desert', color: '#FF9F5C' },
+      { name: 'arcade.world.snow', color: '#4B4FB0' },
+    ],
+    perWorld: 4,
+    hints: {
+      single: 'arcade.hint.jump',
+      tall: 'arcade.hint.tall',
+      double: 'arcade.hint.double',
+      flyLow: 'arcade.hint.flyLow',
+      flyHigh: 'arcade.hint.flyHigh',
+      pit: 'arcade.hint.pit',
+      spring: 'arcade.hint.spring',
+      stairs: 'arcade.hint.stairs',
+    },
+    load: () => skiaReady().then(() => import('./runner').then((m) => m.default)),
+  },
+};
+
+/** A level opens when the one before it has been finished. */
+export function levelOpen(stars: number[] | undefined, level: number) {
+  return level === 0 || (stars?.[level - 1] ?? 0) > 0;
+}
