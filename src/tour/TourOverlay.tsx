@@ -1,4 +1,3 @@
-import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
@@ -8,6 +7,7 @@ import { useAppStore } from '@/store/AppStore';
 import { colors, fonts, radius, shadow } from '@/theme';
 import { useTourContext } from './TourProvider';
 import { TOURS } from './tours';
+import { hush, say } from './voice';
 
 type Rect = { x: number; y: number; width: number; height: number };
 const PAD = 6;
@@ -75,11 +75,8 @@ export function TourOverlay() {
   // Read each step aloud, so children who don't read yet can follow too.
   useEffect(() => {
     if (!text || !speech) return;
-    Speech.stop();
-    Speech.speak(text, { language: lang === 'tr' ? 'tr-TR' : 'en-US', rate: 0.95, pitch: 1.1 });
-    return () => {
-      Speech.stop();
-    };
+    say(text, lang);
+    return () => hush();
   }, [text, speech, lang]);
 
   if (!active || !step) return null;
@@ -117,7 +114,7 @@ export function TourOverlay() {
       </View>
       <View style={s.actions}>
         <Pressable
-          onPress={() => Speech.speak(text, { language: lang === 'tr' ? 'tr-TR' : 'en-US', rate: 0.95, pitch: 1.1 })}
+          onPress={() => say(text, lang)}
           style={({ pressed }) => [s.icon, pressed && s.pressed]}
           accessibilityRole="button"
           accessibilityLabel={t('tour.listen')}
