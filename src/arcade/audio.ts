@@ -4,6 +4,7 @@
  * Android audio track, so the pool stays small (tablets stutter with dozens of them).
  */
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
+import { AppState } from 'react-native';
 
 import { saveSound } from '@/music/soundFiles';
 import { encodeWav, SAMPLE_RATE as SR } from '@/music/synth';
@@ -296,11 +297,27 @@ const MUSIC_VOLUME = 0.42;
 const songUris = new Map<string, string>();
 let music: AudioPlayer | null = null;
 let playingId: string | null = null;
+/** Whether a game wants its music right now; the app going to the background pauses it without forgetting that. */
+let wanted = false;
+let inBackground = false;
+
+// Leaving the app (home button, another app) must silence the game too.
+AppState.addEventListener('change', (state) => {
+  inBackground = state !== 'active';
+  if (!music) return;
+  try {
+    if (inBackground) music.pause();
+    else if (wanted) music.play();
+  } catch {
+    // The player is already gone.
+  }
+});
 
 /** Plays a looping song: one of the built-in ones by id, or a game's own song under its own id. */
 export function startMusic(id: string, song?: Song) {
+  wanted = true;
   if (playingId === id && music) {
-    music.play();
+    if (!inBackground) music.play();
     return;
   }
   stopMusic();
@@ -311,23 +328,46 @@ export function startMusic(id: string, song?: Song) {
   }
   music = createAudioPlayer(uri);
   tunePlayer(music, { loop: true, volume: muted ? 0 : MUSIC_VOLUME });
-  music.play();
+  if (!inBackground) music.play();
   playingId = id;
 }
 
 export function pauseMusic() {
-  music?.pause();
+  wanted = false;
+  try {
+    music?.pause();
+  } catch {
+    // The player is already gone.
+  }
 }
 
 export function stopMusic() {
-  if (music) music.remove();
+  wanted = false;
+  const player = music;
   music = null;
   playingId = null;
+  if (!player) return;
+  // Pause first: on some phones a removed player kept sounding until the system collected it.
+  try {
+    player.pause();
+    player.remove();
+  } catch {
+    // Already released.
+  }
 }
 
 /** Frees every player when the arcade closes. */
 export function releaseGameAudio() {
   stopMusic();
-  pools.forEach((p) => p.players.forEach((pl) => pl.remove()));
+  pools.forEach((p) =>
+    p.players.forEach((pl) => {
+      try {
+        pl.pause();
+        pl.remove();
+      } catch {
+        // Already released.
+      }
+    }),
+  );
   pools.clear();
 }

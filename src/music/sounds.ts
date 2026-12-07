@@ -7,7 +7,19 @@ import { ROWS, songEvents, type InstrumentId, type Song } from './types';
 // ---- Single notes, for instant feedback while drawing ----
 
 const noteUris = new Map<string, string>();
+/** Open note players, least recently used first (a use moves its key to the end). */
 const players = new Map<string, AudioPlayer>();
+/** The instrument the painter has loaded: other sounds never push its notes out. */
+let pinned: InstrumentId | null = null;
+/**
+ * Every player holds an Android audio track, and the phone has only a few dozen for all apps.
+ * Opening and closing players fast (tapping instrument after instrument, a code game using many
+ * instruments) used to run them out: the sound went silent and some tablets closed the app.
+ * So no more than this many are ever open at once.
+ */
+const MAX_PLAYERS = 16;
+
+const instrumentOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
 
 function noteUri(instrument: InstrumentId, row: number): string {
   const key = `${instrument}-${row}`;
@@ -19,41 +31,65 @@ function noteUri(instrument: InstrumentId, row: number): string {
   return uri;
 }
 
+function free(key: string) {
+  const player = players.get(key);
+  if (!player) return;
+  players.delete(key);
+  try {
+    player.pause();
+    player.remove();
+  } catch {
+    // Already let go by the system: nothing to free.
+  }
+}
+
+/** Closes the least recently used players (never the painter's instrument) until one more fits. */
+function makeRoom() {
+  for (const key of [...players.keys()]) {
+    if (players.size < MAX_PLAYERS) return;
+    if (instrumentOf(key) !== pinned) free(key);
+  }
+}
+
 function notePlayer(instrument: InstrumentId, row: number): AudioPlayer {
   const key = `${instrument}-${row}`;
   let player = players.get(key);
-  if (!player) {
+  if (player) {
+    players.delete(key);
+  } else {
+    makeRoom();
     player = createAudioPlayer(noteUri(instrument, row));
-    players.set(key, player);
   }
+  players.set(key, player);
   return player;
 }
 
 /**
- * Loads every note of an instrument ahead of time, so the first touch already sounds.
- * Only one instrument stays loaded: every player holds an Android audio track, and with dozens
- * of them open (all instruments x all notes) tablets start dropping and stuttering sound.
+ * Loads every note of an instrument ahead of time, so the first touch already sounds, and lets
+ * the other instruments' notes go.
  */
 export function warmUpInstrument(instrument: InstrumentId) {
-  players.forEach((p, key) => {
-    if (!key.startsWith(`${instrument}-`)) {
-      p.remove();
-      players.delete(key);
-    }
+  pinned = instrument;
+  [...players.keys()].forEach((key) => {
+    if (instrumentOf(key) !== instrument) free(key);
   });
   for (let row = 0; row < ROWS; row++) notePlayer(instrument, row);
 }
 
 export function playNote(instrument: InstrumentId, row: number) {
-  const player = notePlayer(instrument, row);
-  void player.seekTo(0);
-  player.play();
+  try {
+    const player = notePlayer(instrument, row);
+    void player.seekTo(0);
+    player.play();
+  } catch {
+    // A note that cannot sound right now is skipped; the next one tries again.
+  }
 }
 
-/** Frees the note players when the painter closes. */
+/** Frees the note players when the painter (or a code game) closes. */
 export function releaseNotePlayers() {
-  players.forEach((p) => p.remove());
-  players.clear();
+  pinned = null;
+  [...players.keys()].forEach(free);
 }
 
 // ---- Whole songs ----

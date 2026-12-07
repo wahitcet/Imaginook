@@ -48,11 +48,6 @@ const tours = {
     { target: 'song.play', text: 'tour.songEdit.3', waitFor: 'song.play' },
     { target: 'song.tools', text: 'tour.songEdit.4' },
   ]),
-  arcade: steps([
-    { target: 'arcade.tokens', text: 'tour.arcade.1' },
-    { target: 'arcade.earn', text: 'tour.arcade.2' },
-    { target: 'arcade.games', text: 'tour.arcade.3' },
-  ]),
   quests: steps([
     { target: 'quests.list', text: 'tour.quests.1' },
     { target: 'quests.treasure', text: 'tour.quests.2' },

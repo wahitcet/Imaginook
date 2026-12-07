@@ -22,6 +22,7 @@ export const KIND_CAT: Record<GKind, GCategory> = {
   glide: 'motion',
   bounce: 'motion',
   say: 'looks',
+  think: 'looks',
   show: 'looks',
   hide: 'looks',
   size: 'looks',
@@ -45,6 +46,7 @@ export const KIND_CAT: Record<GKind, GCategory> = {
   deleteClone: 'control',
   setVar: 'vars',
   changeVar: 'vars',
+  randomVar: 'vars',
 };
 
 export const KIND_EMOJI: Record<GKind, string> = {
@@ -56,6 +58,7 @@ export const KIND_EMOJI: Record<GKind, string> = {
   glide: '🪁',
   bounce: '🏓',
   say: '💬',
+  think: '💭',
   show: '👀',
   hide: '🫥',
   size: '📏',
@@ -79,6 +82,7 @@ export const KIND_EMOJI: Record<GKind, string> = {
   deleteClone: '💨',
   setVar: '🔢',
   changeVar: '➕',
+  randomVar: '🎲',
 };
 
 export const HAT_EMOJI: Record<Hat['e'], string> = {
@@ -101,6 +105,7 @@ export const KIND_FIELDS: Record<GKind, string[]> = {
   glide: ['place', 'secs'],
   bounce: [],
   say: ['text', 'secs'],
+  think: ['text', 'secs'],
   show: [],
   hide: [],
   size: ['by'],
@@ -124,6 +129,7 @@ export const KIND_FIELDS: Record<GKind, string[]> = {
   deleteClone: [],
   setVar: ['varId', 'n'],
   changeVar: ['varId', 'n'],
+  randomVar: ['varId', 'n'],
 };
 
 export const HAT_FIELDS: Record<Hat['e'], string[]> = {
@@ -143,12 +149,14 @@ export const NUMBER_CHOICES: Record<string, number[]> = {
   'turn.deg': [10, 15, 30, 45, 90, 180],
   'glide.secs': [0.5, 1, 2, 3, 5],
   'say.secs': [0, 1, 2, 3, 5],
+  'think.secs': [0, 1, 2, 3, 5],
   'size.by': [-50, -20, -10, 10, 20, 50],
   'note.pitch': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
   'wait.secs': [0.1, 0.5, 1, 2, 3, 5, 10],
   'repeat.n': [2, 3, 4, 5, 10, 20, 50],
   'setVar.n': [0, 1, 3, 5, 10, 30, 60, 100],
   'changeVar.n': [-10, -5, -1, 1, 2, 5, 10],
+  'randomVar.n': [2, 3, 4, 5, 6, 10, 20, 100],
   'var.n': [0, 1, 2, 3, 5, 10, 20, 50],
 };
 
@@ -175,7 +183,9 @@ export const G_PALETTE: PaletteItem[] = [
   { key: 'glide', category: 'motion', make: b(() => ({ kind: 'glide', place: 'random', secs: 1 })) },
   { key: 'bounce', category: 'motion', make: b(() => ({ kind: 'bounce' })) },
   { key: 'say', category: 'looks', make: b(() => ({ kind: 'say', text: '', secs: 2 })) },
+  { key: 'think', category: 'looks', make: b(() => ({ kind: 'think', text: '', secs: 2 })) },
   { key: 'anim', category: 'looks', make: b(() => ({ kind: 'anim', anim: 'jump' })) },
+  { key: 'anim-flip', category: 'looks', make: b(() => ({ kind: 'anim', anim: 'flip' })) },
   { key: 'show', category: 'looks', make: b(() => ({ kind: 'show' })) },
   { key: 'hide', category: 'looks', make: b(() => ({ kind: 'hide' })) },
   { key: 'size', category: 'looks', make: b(() => ({ kind: 'size', by: 20 })) },
@@ -198,6 +208,7 @@ export const G_PALETTE: PaletteItem[] = [
   { key: 'stop', category: 'control', make: b(() => ({ kind: 'stop', banner: 'win' })) },
   { key: 'setVar', category: 'vars', make: b(() => ({ kind: 'setVar', varId: '', n: 0 })) },
   { key: 'changeVar', category: 'vars', make: b(() => ({ kind: 'changeVar', varId: '', n: 1 })) },
+  { key: 'randomVar', category: 'vars', make: b(() => ({ kind: 'randomVar', varId: '', n: 6 })) },
 ];
 
 /** What the stage (not a sprite) may use: no moving or looking like something. */
@@ -220,11 +231,12 @@ export const STAGE_ALLOWED = new Set([
   'stop',
   'setVar',
   'changeVar',
+  'randomVar',
 ]);
 
 export const KEY_EMOJI: Record<Key, string> = { up: '⬆️', down: '⬇️', left: '⬅️', right: '➡️', a: '🅰️' };
 export const DIR_EMOJI = { right: '➡️', left: '⬅️', up: '⬆️', down: '⬇️' } as const;
-export const ANIM_EMOJI = { jump: '🦘', spin: '🌀', dance: '💃' } as const;
+export const ANIM_EMOJI = { jump: '🦘', spin: '🌀', dance: '💃', wiggle: '🐛', flip: '🤸' } as const;
 export const FX_EMOJI = { boing: '🪀', laser: '👾', cat: '🐱', frog: '🐸' } as const;
 export const INSTRUMENT_EMOJI = { piano: '🎹', xylophone: '🪄', drum: '🥁', bell: '🔔', flute: '🎐', bass: '🎸' } as const;
 export const BANNER_EMOJI = { win: '🏆', lose: '💔', none: '⏹️' } as const;

@@ -23,10 +23,12 @@ type PersistedState = {
   questDays: Record<string, number>;
   /** Code Workshop lessons solved at least once. */
   codeSolved: string[];
-  /** Arcade tokens: one play each, earned by making things. */
-  tokens: number;
-  /** Creative work already paid in tokens (see creditWork), so deleting and redoing pays nothing twice. */
-  creditedWork: number;
+  /** Grown-up setting: minutes of arcade play per day, null = no limit. */
+  playLimit: number | null;
+  /** Arcade play time used today, in seconds. */
+  playTime: { day: string; seconds: number };
+  /** The arcade game played last, for the home PLAY button. */
+  lastGame: string | null;
   /** Best arcade score per game. */
   arcadeBest: Record<string, number>;
   /** Stars won for new arcade records today (capped, so play never outweighs making). */
@@ -45,8 +47,9 @@ const EMPTY: PersistedState = {
   quests: { day: '', done: [] },
   questDays: {},
   codeSolved: [],
-  tokens: 3,
-  creditedWork: 0,
+  playLimit: null,
+  playTime: { day: '', seconds: 0 },
+  lastGame: null,
   arcadeBest: {},
   arcadeStars: { day: '', count: 0 },
   arcadeLevels: {},
@@ -54,7 +57,8 @@ const EMPTY: PersistedState = {
 
 /** Fills in fields added after a creature was saved, so old saves keep working. */
 function migrate(saved: Partial<PersistedState>): PersistedState {
-  const state = { ...EMPTY, ...saved };
+  const { tokens: _tokens, creditedWork: _credited, ...rest } = saved as Partial<PersistedState> & { tokens?: number; creditedWork?: number };
+  const state = { ...EMPTY, ...rest };
   return {
     ...state,
     creatures: state.creatures.map((c) => ({ ...c, look: { ...DEFAULT_LOOK, ...LEGACY_LOOK, ...c.look } })),
@@ -79,10 +83,14 @@ type AppStore = PersistedState & {
   clearCheer: () => void;
   /** Marks a code lesson solved; the first time pays one star. Returns whether it was new. */
   solveLesson: (lessonId: string) => boolean;
-  /** Pays one token for each new piece of creative work (the running total of made things). */
-  creditWork: (total: number) => void;
-  /** Uses one token for an arcade game; false when there are none. */
-  spendToken: () => boolean;
+  /** Adds the ready-made starter creature as the friend, so a child can play right away (Creature Lab changes it later). */
+  ensureStarter: (name: string) => void;
+  setPlayLimit: (minutes: number | null) => void;
+  setLastGame: (gameId: string) => void;
+  /** Counts arcade play time towards today's limit. */
+  addPlayTime: (seconds: number, day: string) => void;
+  /** Seconds of play left today (Infinity without a limit). */
+  playLeft: (day: string) => number;
   /** Records an arcade score: a new best can win a star (a few per day). */
   finishArcade: (gameId: string, score: number, day: string) => ArcadeResult;
   /** Records a finished level: keeps its best star count, and a better result can win a star (same daily cap as records). */
@@ -180,15 +188,23 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     [state, update],
   );
 
-  const creditWork = useCallback(
-    (total: number) => update((s) => (total > s.creditedWork ? { ...s, tokens: s.tokens + (total - s.creditedWork), creditedWork: total } : s)),
+  const ensureStarter = useCallback(
+    (name: string) =>
+      update((s) => {
+        if (s.creatures.length > 0) return s.friendId ? s : { ...s, friendId: s.creatures[0].id };
+        // createdAt/updatedAt 0: the ready-made friend must not count as something the child made today.
+        const starter: Creature = { id: 'starter', name, look: { ...DEFAULT_LOOK }, power: null, habitat: null, food: null, createdAt: 0, updatedAt: 0 };
+        return { ...s, creatures: [starter], friendId: starter.id };
+      }),
     [update],
   );
-  const spendToken = useCallback(() => {
-    if (!state || state.tokens < 1) return false;
-    update((s) => ({ ...s, tokens: Math.max(0, s.tokens - 1) }));
-    return true;
-  }, [state, update]);
+  const setLastGame = useCallback((gameId: string) => update((s) => (s.lastGame === gameId ? s : { ...s, lastGame: gameId })), [update]);
+  const setPlayLimit = useCallback((minutes: number | null) => update((s) => ({ ...s, playLimit: minutes })), [update]);
+  const addPlayTime = useCallback(
+    (seconds: number, day: string) =>
+      update((s) => ({ ...s, playTime: { day, seconds: (s.playTime.day === day ? s.playTime.seconds : 0) + seconds } })),
+    [update],
+  );
   const finishArcade = useCallback(
     (gameId: string, score: number, day: string): ArcadeResult => {
       if (!state) return { best: score, record: false, star: false };
@@ -250,8 +266,12 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       cheer,
       clearCheer,
       solveLesson,
-      creditWork,
-      spendToken,
+      ensureStarter,
+      setPlayLimit,
+      setLastGame,
+      addPlayTime,
+      playLeft: (day) =>
+        state.playLimit == null ? Infinity : Math.max(0, state.playLimit * 60 - (state.playTime.day === day ? state.playTime.seconds : 0)),
       finishArcade,
       finishLevel,
     };
@@ -266,8 +286,10 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     cheer,
     clearCheer,
     solveLesson,
-    creditWork,
-    spendToken,
+    ensureStarter,
+    setPlayLimit,
+    setLastGame,
+    addPlayTime,
     finishArcade,
     finishLevel,
   ]);

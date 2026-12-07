@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Bobbing, Screen } from '@/components/ui';
@@ -8,23 +8,28 @@ import { DEFAULT_LOOK } from '@/creatures/types';
 import { dayKey } from '@/quests/quests';
 import { useAppStore, type LevelOutcome } from '@/store/AppStore';
 import { colors, fonts, radius, shadow } from '@/theme';
-import { playSfx, releaseGameAudio } from './audio';
+import { playSfx, releaseGameAudio, stopMusic } from './audio';
 import { ARCADE, type ArcadeId } from './games';
 import { levelOpen, type LevelGameInfo, type LevelGameModule, type LevelResult } from './levels';
+import { PlayTimeUp } from './PlayTimeUp';
+import { TapHint } from './TapHint';
 
 type Phase = 'menu' | 'countdown' | 'playing' | 'over';
 
-/** An arcade game with worlds and levels: level menu → countdown → play → stars. */
-export function LevelArcade({ id, info }: { id: ArcadeId; info: LevelGameInfo }) {
-  const { t, friend, tokens, arcadeBest, arcadeLevels, spendToken, finishLevel } = useAppStore();
+/** An arcade game with worlds and levels: level menu → countdown → play → stars. With `quick` (the home PLAY button) it skips the menu and starts right away. */
+export function LevelArcade({ id, info, quick = false }: { id: ArcadeId; info: LevelGameInfo; quick?: boolean }) {
+  const { t, friend, arcadeBest, arcadeLevels, finishLevel, playLeft, addPlayTime, setLastGame } = useAppStore();
   const game = ARCADE.find((g) => g.id === id)!;
   const look = friend?.look ?? DEFAULT_LOOK;
   const stars = arcadeLevels[id];
   const total = info.worlds.length * info.perWorld;
+  const continuous = !!info.continuous;
 
   const [mod, setMod] = useState<LevelGameModule | null>(null);
   const [area, setArea] = useState<{ width: number; height: number } | null>(null);
   const [phase, setPhase] = useState<Phase>('menu');
+  // From the home PLAY button the menu never shows before the game: a spinner waits until play starts.
+  const [waiting, setWaiting] = useState(quick || continuous);
   const firstOpen = useMemo(() => {
     let last = 0;
     for (let i = 0; i < total; i++) if (levelOpen(stars, i)) last = i;
@@ -38,6 +43,9 @@ export function LevelArcade({ id, info }: { id: ArcadeId; info: LevelGameInfo })
   const [count, setCount] = useState(3);
   const [score, setScore] = useState(0);
   const [result, setResult] = useState<{ level: LevelResult; outcome: LevelOutcome } | null>(null);
+  // Until a child has won a level here, a tapping hand shows how to play over the first seconds of each try.
+  const learning = !(stars ?? []).some((n) => n > 0);
+  const timeUp = playLeft(dayKey()) <= 0;
 
   useEffect(() => {
     let alive = true;
@@ -48,21 +56,33 @@ export function LevelArcade({ id, info }: { id: ArcadeId; info: LevelGameInfo })
     };
   }, [info]);
 
+  // Music belongs to this screen only: it stops as soon as another screen covers it, not only when this one closes.
+  useFocusEffect(useCallback(() => stopMusic, []));
+
   // 3, 2, 1, go!
   useEffect(() => {
     if (phase !== 'countdown') return;
     if (count === 0) {
       playSfx('go');
-      const timer = setTimeout(() => setPhase('playing'), 450);
+      const timer = setTimeout(() => setPhase('playing'), 350);
       return () => clearTimeout(timer);
     }
     playSfx('tick');
-    const timer = setTimeout(() => setCount((c) => c - 1), 650);
+    const timer = setTimeout(() => setCount((c) => c - 1), 280);
     return () => clearTimeout(timer);
   }, [phase, count]);
 
+  // Play time counts towards the grown-ups' daily limit (if they set one).
+  useEffect(() => {
+    if (phase !== 'playing') return;
+    const timer = setInterval(() => addPlayTime(5, dayKey()), 5000);
+    return () => clearInterval(timer);
+  }, [phase, addPlayTime]);
+
   const play = (lv: number) => {
-    if (!levelOpen(stars, lv) || !spendToken()) return;
+    if (!levelOpen(stars, lv) || playLeft(dayKey()) <= 0) return;
+    setLastGame(id);
+    setWaiting(false);
     playSfx('tap');
     setLevel(lv);
     setWorld(Math.floor(lv / info.perWorld));
@@ -72,6 +92,15 @@ export function LevelArcade({ id, info }: { id: ArcadeId; info: LevelGameInfo })
     setRound((r) => r + 1);
     setPhase('countdown');
   };
+
+  // The home PLAY button: straight into the level the child is up to, no menu.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!(quick || continuous) || autoStarted.current || !mod || !area) return;
+    autoStarted.current = true;
+    play(continuous ? 0 : firstOpen);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quick, continuous, mod, area]);
 
   const onScore = useCallback((n: number) => setScore(n), []);
   const onFinish = useCallback(
@@ -87,10 +116,10 @@ export function LevelArcade({ id, info }: { id: ArcadeId; info: LevelGameInfo })
   const worldName = t(info.worlds[Math.floor(level / info.perWorld)].name);
   const labels = useMemo(
     () => ({
-      title: `${worldName} ${Math.floor(level / info.perWorld) + 1}-${(level % info.perWorld) + 1}`,
+      title: continuous ? t(game.title) : `${worldName} ${Math.floor(level / info.perWorld) + 1}-${(level % info.perWorld) + 1}`,
       hints: Object.fromEntries(Object.entries(info.hints).map(([k, key]) => [k, t(key)])),
     }),
-    [worldName, level, info, t],
+    [worldName, level, info, t, continuous, game.title],
   );
 
   const Game = mod?.Game;
@@ -99,13 +128,13 @@ export function LevelArcade({ id, info }: { id: ArcadeId; info: LevelGameInfo })
       title={t(game.title)}
       right={
         <View style={s.pills}>
-          {(phase === 'playing' || phase === 'over') && <Text style={s.pill}>⭐ {score}</Text>}
-          <Text style={s.pill}>🪙 {tokens}</Text>
+          {/* Always laid out, only hidden: a header that changes height would resize the game mid-play. */}
+          <Text style={[s.pill, !(phase === 'playing' || phase === 'over') && s.hidden]}>⭐ {score}</Text>
         </View>
       }
     >
       <View style={s.area} onLayout={(e) => { const { width, height } = e.nativeEvent.layout; if (width > 0 && height > 0) setArea({ width, height }); }}>
-        {!mod || !area ? (
+        {!mod || !area || (waiting && phase === 'menu' && !timeUp) ? (
           <View style={s.loading}>
             <ActivityIndicator size="large" color={colors.primary} />
           </View>
@@ -119,42 +148,57 @@ export function LevelArcade({ id, info }: { id: ArcadeId; info: LevelGameInfo })
                 world={world}
                 setWorld={setWorld}
                 stars={stars}
-                tokens={tokens}
                 best={arcadeBest[id] ?? 0}
                 onPlay={play}
                 text={t(game.text)}
               />
             )}
-            {phase === 'countdown' && (
-              <View style={s.fill}>
+            {phase !== 'menu' && (
+              // Stays mounted under the game: the game's canvas is see-through until its first frame is drawn,
+              // so without the cover the screen flashes blank for a moment when play starts.
+              <View style={StyleSheet.absoluteFill}>
                 <mod.Cover world={world} width={area.width} height={area.height} />
-                <View style={s.countLayer}>
-                  <Text style={s.levelName}>{labels.title}</Text>
-                  <Bobbing>
-                    <CreatureView look={look} size={130} />
-                  </Bobbing>
-                  <Text style={s.count}>{count > 0 ? count : t('arcade.go')}</Text>
-                </View>
+              </View>
+            )}
+            {phase === 'countdown' && (
+              <View style={s.countLayer}>
+                <Text style={s.levelName}>{labels.title}</Text>
+                <Bobbing>
+                  <CreatureView look={look} size={130} />
+                </Bobbing>
+                <Text style={s.count}>{count > 0 ? count : t('arcade.go')}</Text>
               </View>
             )}
             {(phase === 'playing' || phase === 'over') && Game && (
               <Game key={round} look={look} width={area.width} height={area.height} level={level} labels={labels} onScore={onScore} onFinish={onFinish} />
             )}
+            {phase === 'playing' && learning && <TapHint key={`hint-${round}`} />}
             {phase === 'over' && result && (
               <Result
                 result={result}
                 look={look}
                 score={score}
                 hasNext={level + 1 < total}
-                tokens={tokens}
+                continuous={continuous}
                 onMenu={() => {
                   playSfx('tap');
+                  // A continuous game has no level menu to go back to: leave the game.
+                  if (continuous) {
+                    if (router.canGoBack()) router.back();
+                    else router.replace('/arcade');
+                    return;
+                  }
                   setWorld(Math.floor(Math.min(total - 1, result.level.cleared ? level + 1 : level) / info.perWorld));
                   setPhase('menu');
                 }}
                 onAgain={() => play(level)}
                 onNext={() => play(level + 1)}
               />
+            )}
+            {timeUp && phase !== 'playing' && phase !== 'countdown' && (
+              <View style={s.overlay}>
+                <PlayTimeUp />
+              </View>
             )}
           </>
         )}
@@ -170,7 +214,6 @@ function Menu({
   world,
   setWorld,
   stars,
-  tokens,
   best,
   onPlay,
   text,
@@ -181,7 +224,6 @@ function Menu({
   world: number;
   setWorld: (w: number) => void;
   stars: number[] | undefined;
-  tokens: number;
   best: number;
   onPlay: (level: number) => void;
   text: string;
@@ -215,11 +257,6 @@ function Menu({
   const tryLevel = (lv: number) => {
     if (!levelOpen(stars, lv)) {
       setMessage(t('arcade.levelLocked'));
-      playSfx('tick');
-      return;
-    }
-    if (tokens < 1) {
-      setMessage(t('arcade.noTokens'));
       playSfx('tick');
       return;
     }
@@ -308,11 +345,6 @@ function Menu({
         <Text style={s.best}>
           🏆 {t('arcade.best', { n: String(best) })} · ⭐ {t('arcade.levelStars', { n: String(allStars), total: String(total * 3) })}
         </Text>
-        {tokens < 1 && (
-          <Pressable onPress={() => router.back()} style={({ pressed }) => [s.small, pressed && s.pressed]} accessibilityRole="button">
-            <Text style={s.smallText}>🕹️ {t('arcade.back')}</Text>
-          </Pressable>
-        )}
       </View>
     </View>
   );
@@ -323,7 +355,7 @@ function Result({
   look,
   score,
   hasNext,
-  tokens,
+  continuous,
   onMenu,
   onAgain,
   onNext,
@@ -332,7 +364,7 @@ function Result({
   look: typeof DEFAULT_LOOK;
   score: number;
   hasNext: boolean;
-  tokens: number;
+  continuous: boolean;
   onMenu: () => void;
   onAgain: () => void;
   onNext: () => void;
@@ -361,7 +393,7 @@ function Result({
     <View style={s.overlay}>
       <Animated.View style={[s.result, { opacity: panel, transform: [{ scale: panel.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }] }]}>
         <CreatureView look={won ? { ...look, eyes: 'sparkle', mouth: 'open' } : look} size={96} />
-        <Text style={s.title}>{won ? t('arcade.levelClear') : t('arcade.levelFail')}</Text>
+        <Text style={s.title}>{won ? t(continuous ? 'arcade.ty.allDone' : 'arcade.levelClear') : t('arcade.levelFail')}</Text>
         <View style={s.bigStars}>
           {starAnims.map((a, i) => (
             <Animated.Text
@@ -385,12 +417,11 @@ function Result({
         {result.outcome.star && <Text style={s.star}>{t('arcade.levelStarWon')}</Text>}
         <View style={s.row}>
           <Pressable onPress={onMenu} style={({ pressed }) => [s.small, pressed && s.pressed]} accessibilityRole="button">
-            <Text style={s.smallText}>🗺️ {t('arcade.levels')}</Text>
+            <Text style={s.smallText}>{continuous ? `🏠 ${t('arcade.ty.exit')}` : `🗺️ ${t('arcade.levels')}`}</Text>
           </Pressable>
           <Pressable
             onPress={onAgain}
-            disabled={tokens < 1}
-            style={({ pressed }) => [s.small, !won && s.again, tokens < 1 && s.disabled, pressed && s.pressed]}
+            style={({ pressed }) => [s.small, !won && s.again, pressed && s.pressed]}
             accessibilityRole="button"
           >
             <Text style={[s.smallText, !won && s.againText]}>🔄 {t('arcade.again')}</Text>
@@ -399,14 +430,12 @@ function Result({
         {won && hasNext && (
           <Pressable
             onPress={onNext}
-            disabled={tokens < 1}
-            style={({ pressed }) => [s.next, tokens < 1 && s.disabled, pressed && s.pressed]}
+            style={({ pressed }) => [s.next, pressed && s.pressed]}
             accessibilityRole="button"
           >
             <Text style={s.nextText}>▶ {t('arcade.next')}</Text>
           </Pressable>
         )}
-        {tokens < 1 && <Text style={s.text}>{t('arcade.noTokens')}</Text>}
       </Animated.View>
     </View>
   );
@@ -416,6 +445,7 @@ const textShadow = { textShadowColor: 'rgba(27,19,64,0.6)', textShadowRadius: 6,
 
 const s = StyleSheet.create({
   pills: { flexDirection: 'row', gap: 6 },
+  hidden: { opacity: 0 },
   pill: {
     backgroundColor: colors.card,
     borderRadius: 999,
@@ -513,6 +543,5 @@ const s = StyleSheet.create({
   smallText: { fontSize: 17, fontFamily: fonts.bold, color: colors.ink },
   next: { borderRadius: 999, paddingHorizontal: 34, paddingVertical: 14, backgroundColor: colors.primary, marginTop: 4, ...shadow },
   nextText: { fontSize: 20, fontFamily: fonts.bold, color: '#FFFFFF' },
-  disabled: { opacity: 0.4 },
   pressed: { transform: [{ scale: 0.95 }] },
 });

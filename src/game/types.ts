@@ -34,7 +34,7 @@ export type Hat =
   | { e: 'backdrop'; backdropId: string }
   | { e: 'clone' };
 
-export type Anim = 'jump' | 'spin' | 'dance';
+export type Anim = 'jump' | 'spin' | 'dance' | 'wiggle' | 'flip';
 export type Fx = 'boing' | 'laser' | 'cat' | 'frog';
 export type NoteInstrument = 'piano' | 'xylophone' | 'drum' | 'bell' | 'flute' | 'bass';
 
@@ -49,6 +49,7 @@ export type GBlock =
   | B<'glide', { place: Place; secs: number }>
   | B<'bounce'>
   | B<'say', { text: string; varId?: string; secs: number }>
+  | B<'think', { text: string; secs: number }>
   | B<'show'>
   | B<'hide'>
   | B<'size', { by: number }>
@@ -71,7 +72,9 @@ export type GBlock =
   | B<'clone'>
   | B<'deleteClone'>
   | B<'setVar', { varId: string; n: number }>
-  | B<'changeVar', { varId: string; n: number }>;
+  | B<'changeVar', { varId: string; n: number }>
+  /** Sets a variable to a whole number from 1 to n, like rolling a die. */
+  | B<'randomVar', { varId: string; n: number }>;
 
 export type GKind = GBlock['kind'];
 export type Branch = 'body' | 'else';

@@ -115,15 +115,3 @@ export function useTourContext() {
   if (!ctx) throw new Error('useTourContext must be used inside TourProvider');
   return ctx;
 }
-
-/** Starts a screen's tour the first time the child comes here. */
-export function useFirstVisitTour(id: TourId | undefined, enabled = true) {
-  const { ready, seen, active, start } = useTourContext();
-  const due = !!id && enabled && ready && !seen.includes(id) && !active;
-  useEffect(() => {
-    if (!due || !id) return;
-    // A moment to let the screen settle (and slide in) before the guide appears.
-    const timer = setTimeout(() => start(id), 700);
-    return () => clearTimeout(timer);
-  }, [due, id, start]);
-}

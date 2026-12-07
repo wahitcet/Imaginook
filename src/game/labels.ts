@@ -79,7 +79,7 @@ export function chipText(ctx: EditorCtx, owner: GBlock | Hat, field: string): st
     case 'deg':
       return `${v}°`;
     case 'secs':
-      return kind === 'say' && v === 0 ? '∞' : fmtSecs(t, v as number);
+      return (kind === 'say' || kind === 'think') && v === 0 ? '∞' : fmtSecs(t, v as number);
     case 'by':
       return (v as number) > 0 ? `+${v}` : String(v);
     case 'pitch':

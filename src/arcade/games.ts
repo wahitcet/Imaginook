@@ -8,6 +8,9 @@ export const ARCADE: { id: ArcadeId; emoji: string; color: string; title: Transl
   { id: 'catch', emoji: '🧺', color: '#FF9F43', title: 'arcade.catch', text: 'arcade.catchText' },
   { id: 'dive', emoji: '🤿', color: '#5CC6F2', title: 'arcade.dive', text: 'arcade.diveText' },
   { id: 'stack', emoji: '🏗️', color: '#FF7B7B', title: 'arcade.stack', text: 'arcade.stackText' },
+  { id: 'park', emoji: '🎠', color: '#FF8FC7', title: 'arcade.park', text: 'arcade.parkText' },
+  { id: 'water', emoji: '🌊', color: '#2EB8E6', title: 'arcade.water', text: 'arcade.waterText' },
+  { id: 'diner', emoji: '🍔', color: '#FF8C69', title: 'arcade.diner', text: 'arcade.dinerText' },
 ];
-export type ArcadeId = 'runner' | 'hop' | 'space' | 'catch' | 'dive' | 'stack';
+export type ArcadeId = 'runner' | 'hop' | 'space' | 'catch' | 'dive' | 'stack' | 'park' | 'water' | 'diner';
 export const isArcadeId = (id: string): id is ArcadeId => ARCADE.some((g) => g.id === id);

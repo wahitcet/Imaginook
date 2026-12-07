@@ -45,12 +45,17 @@ export default function SoundPainter() {
   const [bounce] = useState(() => new Animated.Value(0));
   const animation = useRef<Animated.CompositeAnimation | null>(null);
   const clock = useRef<ReturnType<typeof setInterval> | null>(null);
+  const playingNow = useRef(false);
   const player = useAudioPlayer(null);
 
   // Note players are only loaded while the child draws; during a song they are let go so the
   // song has the sound system to itself.
+  // Loaded a moment after the last instrument tap: tapping through instruments fast must not open
+  // and close ten players each time (the tap's own preview note still sounds right away).
   useEffect(() => {
-    if (!playing) warmUpInstrument(instrument);
+    if (playing) return;
+    const timer = setTimeout(() => warmUpInstrument(instrument), 350);
+    return () => clearTimeout(timer);
   }, [instrument, playing]);
   useEffect(() => releaseNotePlayers, []);
 
@@ -77,6 +82,7 @@ export default function SoundPainter() {
     animation.current?.stop();
     animation.current = null;
     player.pause();
+    playingNow.current = false;
     setPlaying(false);
     setActiveCol(null);
   }, [player]);
@@ -116,11 +122,14 @@ export default function SoundPainter() {
   const look = friend?.look ?? DEFAULT_LOOK;
 
   const play = () => {
-    if (!playing) emit('song.play');
-    if (playing) {
+    // A ref, not `playing`: two fast taps land before React re-renders, and both would start a clock.
+    if (playingNow.current) {
       stop();
       return;
     }
+    emit('song.play');
+    playingNow.current = true;
+    if (clock.current) clearInterval(clock.current);
     releaseNotePlayers();
     player.replace(songUri(song));
     player.play();

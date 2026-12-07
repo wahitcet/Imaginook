@@ -4,13 +4,12 @@ import { Animated, Easing, Pressable, StyleSheet, Text, View, type StyleProp, ty
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, radius, shadow, fonts } from '@/theme';
-import { useFirstVisitTour, useTourContext } from '@/tour/TourProvider';
+import { useTourContext } from '@/tour/TourProvider';
 import type { TourId } from '@/tour/tours';
 
-/** A screen with a back button and title. With `tour`, its guide starts on the first visit and a ❓ button shows it again. */
+/** A screen with a back button and title. With `tour`, a ❓ button shows its guide (guides no longer start by themselves: children want to play first). */
 export function Screen({ children, title, right, tour }: { children: ReactNode; title?: string; right?: ReactNode; tour?: TourId }) {
   const { start } = useTourContext();
-  useFirstVisitTour(tour);
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
       {title !== undefined && (

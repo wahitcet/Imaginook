@@ -378,6 +378,19 @@ export class Game {
         }
         return;
       }
+      case 'think': {
+        const text = `💭 ${b.text || '…'}`;
+        s.say = text;
+        s.look();
+        if (b.secs > 0) {
+          yield* this.wait(b.secs);
+          if (s.say === text) {
+            s.say = null;
+            s.look();
+          }
+        }
+        return;
+      }
       case 'show':
       case 'hide':
         s.visible = b.kind === 'show';
@@ -393,12 +406,17 @@ export class Game {
         s.look();
         return;
       case 'anim': {
-        const ms = b.anim === 'dance' ? 1200 : 500;
+        const ms = b.anim === 'dance' ? 1200 : b.anim === 'flip' ? 700 : b.anim === 'wiggle' ? 800 : 500;
         const start = this.time;
         while (this.time - start < ms) {
           const k = (this.time - start) / ms;
           if (b.anim === 'jump') s.hop = Math.sin(k * Math.PI) * 40;
           if (b.anim === 'spin') s.spin = k * 360;
+          if (b.anim === 'wiggle') s.spin = Math.sin(k * Math.PI * 8) * 14;
+          if (b.anim === 'flip') {
+            s.spin = k * 360;
+            s.hop = Math.sin(k * Math.PI) * 60;
+          }
           if (b.anim === 'dance') {
             s.spin = Math.sin(k * Math.PI * 6) * 20;
             s.hop = Math.abs(Math.sin(k * Math.PI * 6)) * 12;
@@ -493,6 +511,9 @@ export class Game {
         return;
       case 'changeVar':
         this.setVar(b.varId, (this.vars[b.varId] ?? 0) + b.n);
+        return;
+      case 'randomVar':
+        this.setVar(b.varId, 1 + Math.floor(Math.random() * Math.max(1, b.n)));
         return;
     }
   }

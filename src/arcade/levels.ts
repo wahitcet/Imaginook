@@ -9,6 +9,7 @@ import { info as hopInfo } from './hop/info';
 import { skiaReady } from './skia/load';
 import { info as spaceInfo } from './space/info';
 import { info as stackInfo } from './stack/info';
+import { dinerInfo, parkInfo, waterInfo } from './tycoon/info';
 
 /** How a level ended: 1-3 stars when the flag was reached, 0 when the hearts ran out. */
 export type LevelResult = { cleared: boolean; stars: 0 | 1 | 2 | 3; score: number };
@@ -35,6 +36,11 @@ export type LevelGameModule = {
 export type LevelGameInfo = {
   worlds: { name: TranslationKey; color: string }[];
   perWorld: number;
+  /**
+   * One long game instead of a level menu: it starts right away and runs through all its goals
+   * (the game moves itself on), so it has a single "level" here and the results show only at the very end.
+   */
+  continuous?: boolean;
   /** Hint words for each new idea a level introduces. */
   hints: Record<string, TranslationKey>;
   /** Skia games load late: in the browser Skia's WebAssembly must arrive before their code runs. */
@@ -66,6 +72,9 @@ export const LEVEL_GAMES: Partial<Record<ArcadeId, LevelGameInfo>> = {
   catch: catchInfo,
   dive: diveInfo,
   stack: stackInfo,
+  park: parkInfo,
+  water: waterInfo,
+  diner: dinerInfo,
 };
 
 /** A level opens when the one before it has been finished. */

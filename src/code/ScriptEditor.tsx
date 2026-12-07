@@ -34,6 +34,8 @@ export type Editing = {
   change: (scriptId: string, blockId: string, fn: (b: Block) => Block) => void;
   remove: (scriptId: string, blockId: string) => void;
   shift: (scriptId: string, blockId: string, delta: -1 | 1) => void;
+  /** Moves the cursor out of a loop or if, to just under it. */
+  after: (scriptId: string, blockId: string) => void;
   clearAll: () => void;
 };
 
@@ -110,6 +112,17 @@ export function useEditing(scripts: Script[], onChange: (scripts: Script[]) => v
     [scripts, onChange],
   );
 
+  const after = useCallback(
+    (scriptId: string, blockId: string) => {
+      const script = scripts.find((s) => s.id === scriptId);
+      const at = script && locate(script.blocks, blockId);
+      if (!at) return;
+      setSelected(null);
+      setCursorState({ scriptId, parentId: at.parentId, index: at.index + 1 });
+    },
+    [scripts],
+  );
+
   const clearAll = useCallback(() => {
     onChange(scripts.map((s) => ({ ...s, blocks: [] })));
     setSelected(null);
@@ -126,6 +139,7 @@ export function useEditing(scripts: Script[], onChange: (scripts: Script[]) => v
     change,
     remove,
     shift,
+    after,
     clearAll,
   };
 }
@@ -339,7 +353,20 @@ function BlockRow({ block: b, scriptId, editing, t, allowSteps, allowForever, ru
       {isContainer(b) && (
         <>
           {renderBody(b)}
-          <View style={[s.cap, { backgroundColor: color }]} />
+          {/* The loop's floor: tapping it puts the next blocks under the loop, not inside it. */}
+          <Pressable
+            disabled={disabled}
+            onPress={() => editing.after(scriptId, b.id)}
+            hitSlop={{ top: 4, bottom: 6, right: 40 }}
+            style={[s.cap, { backgroundColor: color }]}
+            accessibilityRole="button"
+            accessibilityLabel={t('code.afterLoop')}
+          />
+          {!disabled && editing.cursor.parentId === b.id && (
+            <Pressable onPress={() => editing.after(scriptId, b.id)} style={({ pressed }) => [s.after, pressed && s.pressed]} accessibilityRole="button">
+              <Text style={s.afterText}>⤵️ {t('code.afterLoop')}</Text>
+            </Pressable>
+          )}
         </>
       )}
     </View>
@@ -488,11 +515,23 @@ const s = StyleSheet.create({
   },
   cap: {
     width: 90,
-    height: 14,
+    height: 18,
     borderBottomLeftRadius: 10,
     borderBottomRightRadius: 10,
     borderTopRightRadius: 10,
   },
+  after: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: colors.primary,
+    backgroundColor: '#EFE8FF',
+  },
+  afterText: { fontSize: 14, fontFamily: fonts.bold, color: colors.primary },
   caret: {
     alignSelf: 'flex-start',
     height: 22,

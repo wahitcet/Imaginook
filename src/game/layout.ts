@@ -18,8 +18,9 @@ export const HAT_H = 48;
 const GAP = 6;
 const EMPTY_H = 36;
 const ELSE_H = 30;
-const FOOT_H = 14;
-export const INDENT = 22;
+/** Tall enough to read as the loop's floor, and to keep "inside, at the end" and "after the loop" well apart for a finger. */
+export const FOOT_H = 26;
+export const INDENT = 34;
 const SCRIPT_GAP = 26;
 const LEFT = 10;
 const TOP = 10;
@@ -66,15 +67,20 @@ export function layoutScripts(scripts: GScript[]): { nodes: LayoutNode[]; gaps: 
   return { nodes, gaps, height: y + 120, scriptTops };
 }
 
-/** The drop target nearest to a point, or null when nothing is close enough. */
+/**
+ * The drop target nearest to the dragged block's top-left corner, or null when nothing is close enough.
+ * Like Scratch, how far left or right the block is held counts: held under a loop's edge it goes after
+ * the loop, held indented it goes inside. (Before, sideways position was ignored and a block dropped
+ * just under a loop always slipped inside it.)
+ */
 export function nearestGap(gaps: Gap[], x: number, y: number): Gap | null {
   let best: Gap | null = null;
   let bestD = Infinity;
   for (const g of gaps) {
     const dy = y - g.y;
-    const dx = Math.max(0, Math.abs(x - g.x) - 30);
-    if (dy < -36 || dy > 40) continue;
-    const d = Math.abs(dy) + dx * 0.6;
+    const dx = Math.max(0, Math.abs(x - g.x) - 10);
+    if (dy < -36 || dy > 44) continue;
+    const d = Math.abs(dy) + dx * 0.9;
     if (d < bestD) {
       bestD = d;
       best = g;

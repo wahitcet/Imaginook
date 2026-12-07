@@ -12,7 +12,9 @@ import { BlockFace, faceColor } from './BlockFace';
 import { FieldPicker, type PickRequest } from './FieldPicker';
 import type { EditorCtx } from './labels';
 import {
+  FOOT_H,
   HAT_H,
+  INDENT,
   ROW_H,
   findGBlock,
   insertAt,
@@ -86,6 +88,14 @@ export function CodeEditor({ scripts, onChange, ctx, allowed, wide, disabled }: 
   const paletteRef = useRef<ComponentRef<typeof View>>(null);
   const geo = useRef({ root: null as LayoutRectangle | null, ws: null as LayoutRectangle | null, palette: null as LayoutRectangle | null, scrollY: 0 });
   const grab = useRef({ x: 24, y: 20 });
+  const wsScroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const finger = useRef({ x: 0, y: 0 });
+  const autoScroll = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stopAutoScroll = () => {
+    if (autoScroll.current) clearInterval(autoScroll.current);
+    autoScroll.current = null;
+  };
+  useEffect(() => stopAutoScroll, []);
   // The drag as it is right now: touch events can outrun React's re-render, so handlers read these, not state.
   const dragNow = useRef<Payload | null>(null);
   const hoverNow = useRef<Gap | null>(null);
@@ -146,9 +156,27 @@ export function CodeEditor({ scripts, onChange, ctx, allowed, wide, disabled }: 
     setScrollEnabled(false);
     const root = geo.current.root;
     ghost.setValue({ x: pageX - (root?.x ?? 0) - offset.x, y: pageY - (root?.y ?? 0) - offset.y });
+    finger.current = { x: pageX, y: pageY };
+    // Held near the top or bottom of the code, the code scrolls by itself, so long scripts are easy to reach.
+    stopAutoScroll();
+    autoScroll.current = setInterval(() => {
+      const { ws, scrollY } = geo.current;
+      const { x, y } = finger.current;
+      if (!ws || !dragNow.current || x < ws.x || x > ws.x + ws.width) return;
+      const edge = 56;
+      const speed = y < ws.y + edge ? -(ws.y + edge - y) / 4 : y > ws.y + ws.height - edge ? (y - (ws.y + ws.height - edge)) / 4 : 0;
+      if (!speed) return;
+      const max = Math.max(0, latestLayout.current.height - ws.height);
+      const next = Math.min(max, Math.max(0, scrollY + Math.max(-14, Math.min(14, speed))));
+      if (next === scrollY) return;
+      geo.current.scrollY = next;
+      wsScroll.current?.scrollTo({ y: next, animated: false });
+      latestMove.current(x, y);
+    }, 16);
   };
 
   const move = (pageX: number, pageY: number) => {
+    finger.current = { x: pageX, y: pageY };
     const { root, ws, palette, scrollY } = geo.current;
     ghost.setValue({ x: pageX - (root?.x ?? 0) - grab.current.x, y: pageY - (root?.y ?? 0) - grab.current.y });
     const trash = inside(palette, pageX, pageY);
@@ -161,8 +189,12 @@ export function CodeEditor({ scripts, onChange, ctx, allowed, wide, disabled }: 
     const gap = nearestGap(layout.gaps, pageX - ws.x - grab.current.x + 8, pageY - ws.y + scrollY - grab.current.y + 4);
     showHover(gap);
   };
+  // The auto-scroll timer outlives renders: it reads the newest layout and move through these.
+  const latestMove = useLatest(move);
+  const latestLayout = useLatest(layout);
 
   const end = (pageX: number, pageY: number) => {
+    stopAutoScroll();
     const payload = dragNow.current;
     const hover = hoverNow.current;
     const { ws, palette } = geo.current;
@@ -198,6 +230,7 @@ export function CodeEditor({ scripts, onChange, ctx, allowed, wide, disabled }: 
   };
 
   const cancel = () => {
+    stopAutoScroll();
     dragNow.current = null;
     hoverNow.current = null;
     setDrag(null);
@@ -239,6 +272,13 @@ export function CodeEditor({ scripts, onChange, ctx, allowed, wide, disabled }: 
     commit(insertAt(base, at, at.index, block));
     setSelected(block.id);
     setCursor(hasBody(block) ? { scriptId: at.scriptId, parentId: block.id, branch: 'body', index: 0 } : { ...at, index: at.index + 1 });
+  };
+
+  /** Puts the cursor right after a loop or if, outside it. */
+  const cursorAfter = (blockId: string) => {
+    const at = locateBlock(scripts, blockId);
+    if (at) setCursor({ ...at, index: at.index + 1 });
+    setSelected(null);
   };
 
   const selectBlock = (id: string) => {
@@ -295,6 +335,10 @@ export function CodeEditor({ scripts, onChange, ctx, allowed, wide, disabled }: 
     <View ref={target('studio.code')} style={s.wsWrap}>
       <View style={s.toolbar}>
         <ToolButton label="↩️" onPress={undoLast} disabled={undoCount === 0 || disabled} />
+        {/* The cursor goes inside a new loop; this is the clear way back out, to add blocks under it. */}
+        {cursor?.parentId && !disabled && locExists(scripts, cursor) && (
+          <ToolButton label={`⤵️ ${t('game.afterLoop')}`} onPress={() => cursorAfter(cursor.parentId!)} />
+        )}
         {selected && !disabled && (
           <>
             <ToolButton label={`📄 ${t('game.copy')}`} onPress={copySelected} />
@@ -304,6 +348,7 @@ export function CodeEditor({ scripts, onChange, ctx, allowed, wide, disabled }: 
       </View>
       <View ref={wsRef} style={s.ws} collapsable={false}>
         <ScrollView
+          ref={wsScroll}
           scrollEnabled={scrollEnabled}
           onScroll={(e) => (geo.current.scrollY = e.nativeEvent.contentOffset.y)}
           scrollEventThrottle={32}
@@ -324,6 +369,8 @@ export function CodeEditor({ scripts, onChange, ctx, allowed, wide, disabled }: 
                 drag={dragHandlers}
                 onSelect={selectBlock}
                 onCursor={setCursor}
+                onAfter={cursorAfter}
+                cursorInside={!!cursor && !drag && node.t === 'foot' && cursor.parentId === node.block.id}
                 onChip={(owner, field, ids) => setPick({ owner, field, ...ids })}
               />
             ),
@@ -445,10 +492,14 @@ type NodeProps = {
   drag: DragHandlers;
   onSelect: (id: string) => void;
   onCursor: (c: Cursor) => void;
+  /** Tap on a loop's floor: the next blocks go after the loop. */
+  onAfter?: (blockId: string) => void;
+  /** The cursor is inside this foot's loop, so the foot offers the way out. */
+  cursorInside?: boolean;
   onChip: (owner: GBlock | Hat, field: string, ids: { scriptId?: string; blockId?: string }) => void;
 };
 
-function NodeView({ node, ctx, disabled, selected, hidden, drag, onSelect, onCursor, onChip }: NodeProps) {
+function NodeView({ node, ctx, disabled, selected, hidden, drag, onSelect, onCursor, onAfter, cursorInside, onChip }: NodeProps) {
   switch (node.t) {
     case 'hat':
     case 'block':
@@ -468,7 +519,18 @@ function NodeView({ node, ctx, disabled, selected, hidden, drag, onSelect, onCur
     case 'arm':
       return <View pointerEvents="none" style={[s.arm, { left: node.x, top: node.y, height: node.h, backgroundColor: faceColor(node.block) }]} />;
     case 'foot':
-      return <View pointerEvents="none" style={[s.foot, { left: node.x, top: node.y, backgroundColor: faceColor(node.block) }]} />;
+      return (
+        <Pressable
+          disabled={disabled}
+          onPress={() => onAfter?.(node.block.id)}
+          hitSlop={{ top: 4, bottom: 6, right: 40 }}
+          style={[s.foot, { left: node.x, top: node.y, backgroundColor: faceColor(node.block) }, cursorInside && s.footInvite]}
+          accessibilityRole="button"
+          accessibilityLabel={ctx.t('game.afterLoop')}
+        >
+          {cursorInside && <Text style={s.footText}>⤵️ {ctx.t('game.afterLoop')}</Text>}
+        </Pressable>
+      );
     case 'elseBar':
       return (
         <View pointerEvents="none" style={[s.elseBar, { left: node.x, top: node.y, backgroundColor: faceColor(node.block) }]}>
@@ -596,8 +658,9 @@ function PaletteBlock({
           const dx = pageX - start.x;
           const dy = pageY - start.y;
           if (Math.hypot(dx, dy) < 7) return;
-          // In the tall side drawer, up-and-down is for scrolling; sideways picks a block up.
+          // The drawer scrolls along its own direction; moving across it picks a block up.
           if (latest.current.wide && Math.abs(dy) > Math.abs(dx)) return;
+          if (!latest.current.wide && Math.abs(dx) > Math.abs(dy) * 1.2) return;
           dragging = true;
           d.begin('hat' in it ? { kind: 'newHat', hat: it.hat(), key: it.key } : { kind: 'newBlock', block: it.make(), key: it.key }, start.x, start.y, {
             x: start.ox,
@@ -649,7 +712,7 @@ const s = StyleSheet.create({
   flex: { flex: 1 },
   wsWrap: { flex: 1 },
   ws: { flex: 1 },
-  toolbar: { flexDirection: 'row', gap: 6, paddingHorizontal: 10, paddingVertical: 6, minHeight: 50, alignItems: 'center' },
+  toolbar: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 10, paddingVertical: 6, minHeight: 50, alignItems: 'center' },
   tool: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.line },
   toolDanger: { borderColor: colors.coral },
   toolText: { fontSize: 15, fontFamily: fonts.bold, color: colors.ink },
@@ -668,8 +731,19 @@ const s = StyleSheet.create({
   hidden: { opacity: 0 },
   caret: { position: 'absolute', width: 60, height: 6, borderRadius: 3, backgroundColor: colors.primary },
   dropLine: { position: 'absolute', width: 120, height: 8, borderRadius: 4, backgroundColor: '#FFC93C', borderWidth: 2, borderColor: colors.ink },
-  arm: { position: 'absolute', width: 12, borderTopLeftRadius: 0, borderBottomLeftRadius: 6 },
-  foot: { position: 'absolute', width: 90, height: 14, borderBottomLeftRadius: 8, borderBottomRightRadius: 8, borderTopRightRadius: 8 },
+  arm: { position: 'absolute', width: INDENT - 14, borderTopLeftRadius: 0, borderBottomLeftRadius: 6 },
+  foot: {
+    position: 'absolute',
+    minWidth: 96,
+    height: FOOT_H - 4,
+    paddingHorizontal: 10,
+    justifyContent: 'center',
+    borderBottomLeftRadius: 10,
+    borderBottomRightRadius: 10,
+    borderTopRightRadius: 10,
+  },
+  footInvite: { borderWidth: 2, borderColor: colors.ink, borderStyle: 'dashed' },
+  footText: { fontSize: 13, fontFamily: fonts.bold, color: '#FFFFFF' },
   elseBar: { position: 'absolute', height: 26, paddingHorizontal: 12, borderRadius: 8, justifyContent: 'center' },
   elseText: { fontSize: 14, fontFamily: fonts.bold, color: '#FFFFFF' },
   empty: {

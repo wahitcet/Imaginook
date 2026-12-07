@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ParentalGate } from '@/components/ParentalGate';
 import { Screen } from '@/components/ui';
@@ -10,9 +10,12 @@ import { useAppStore } from '@/store/AppStore';
 import { colors, radius, fonts } from '@/theme';
 import { useTourContext } from '@/tour/TourProvider';
 
+/** Daily arcade time a grown-up can choose; null = no limit. */
+const PLAY_LIMITS: (number | null)[] = [null, 15, 30, 45, 60];
+
 /** Settings are for grown-ups, so they sit behind the parental gate (Google Play Families policy). */
 export default function Settings() {
-  const { t, language, setLanguage } = useAppStore();
+  const { t, language, setLanguage, playLimit, setPlayLimit } = useAppStore();
   const [unlocked, setUnlocked] = useState(false);
   const { speech, setSpeech, resetSeen } = useTourContext();
   const [reset, setReset] = useState(false);
@@ -41,6 +44,25 @@ export default function Settings() {
               </Pressable>
             );
           })}
+
+          <Text style={[s.label, s.spaced]}>{t('settings.playLimit')}</Text>
+          <Text style={s.hint}>{t('settings.playLimitInfo')}</Text>
+          <View style={s.limits}>
+            {PLAY_LIMITS.map((minutes) => {
+              const selected = minutes === playLimit;
+              return (
+                <Pressable
+                  key={String(minutes)}
+                  onPress={() => setPlayLimit(minutes)}
+                  style={[s.limit, selected && s.optionSelected]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                >
+                  <Text style={s.limitText}>{minutes == null ? t('settings.noLimit') : t('settings.minutes', { n: String(minutes) })}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
 
           <Text style={[s.label, s.spaced]}>{t('settings.guide')}</Text>
           <Pressable
@@ -95,5 +117,9 @@ const s = StyleSheet.create({
   optionSelected: { borderColor: colors.primary },
   optionText: { fontSize: 19, fontFamily: fonts.bold, color: colors.ink },
   check: { fontSize: 22, fontFamily: fonts.bold, color: colors.primary },
+  hint: { fontSize: 15, lineHeight: 21, fontFamily: fonts.medium, color: colors.inkSoft, marginBottom: 4 },
+  limits: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  limit: { backgroundColor: colors.card, borderRadius: radius.md, paddingHorizontal: 16, paddingVertical: 12, borderWidth: 3, borderColor: colors.line },
+  limitText: { fontSize: 17, fontFamily: fonts.bold, color: colors.ink },
   version: { fontSize: 14, fontFamily: fonts.medium, color: colors.inkSoft, textAlign: 'center', marginTop: 16 },
 });
