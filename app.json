@@ -17,6 +17,7 @@
       "package": "com.wahitcet.imaginook",
       "versionCode": 3,
       "blockedPermissions": [
+        "android.permission.INTERNET",
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE"
